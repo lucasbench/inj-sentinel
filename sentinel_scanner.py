@@ -1,6 +1,8 @@
 import asyncio
 import time
 import sqlite3
+import msvcrt
+import sys
 
 from sentinel_logging import setup_logger
 
@@ -32,6 +34,9 @@ MAX_MARKETS = 20
 
 DB_FILE = Path("sentinel_history.db")
 
+LOCK_FILE = Path("sentinel_scanner.lock")
+_lock_handle = None
+
 CRYPTO_SYMBOLS = {
     "BTC", "ETH", "INJ", "SOL",
     "BNB", "TIA", "OP", "LTC",
@@ -41,6 +46,88 @@ CRYPTO_SYMBOLS = {
     "ATOM", "HYPE", "AAVE", "XRP",
     "SUI", "PUMP", "ZEC",
 }
+
+def acquire_single_instance_lock():
+    global _lock_handle
+
+    _lock_handle = open(
+        LOCK_FILE,
+        "a+"
+    )
+
+    try:
+        _lock_handle.seek(0)
+
+        msvcrt.locking(
+            _lock_handle.fileno(),
+            msvcrt.LK_NBLCK,
+            1
+        )
+
+    except OSError:
+        _lock_handle.close()
+        _lock_handle = None
+
+        print(
+            "Sentinel scanner is already running."
+        )
+
+        logger.error(
+            "Scanner startup blocked: "
+            "another Sentinel scanner instance is running."
+        )
+
+        return False
+
+    _lock_handle.seek(0)
+    _lock_handle.truncate()
+
+    _lock_handle.write(
+        str(__import__("os").getpid())
+    )
+
+    _lock_handle.flush()
+
+    logger.info(
+        "Single-instance scanner lock acquired."
+    )
+
+    return True
+
+
+def release_single_instance_lock():
+    global _lock_handle
+
+    if _lock_handle is None:
+        return
+
+    try:
+        _lock_handle.seek(0)
+
+        msvcrt.locking(
+            _lock_handle.fileno(),
+            msvcrt.LK_UNLCK,
+            1
+        )
+
+        logger.info(
+            "Single-instance scanner lock released."
+        )
+
+    except OSError as error:
+
+        logger.warning(
+            "Error releasing scanner lock: %s",
+            error
+        )
+
+    finally:
+
+        try:
+            _lock_handle.close()
+        finally:
+            _lock_handle = None
+
 #Add the database configuration
 def initialize_database():
 
@@ -1315,8 +1402,14 @@ async def main():
 
 if __name__ == "__main__":
 
+    if not acquire_single_instance_lock():
+        sys.exit(1)
+
     try:
         asyncio.run(main())
 
     except KeyboardInterrupt:
         print("\nSentinel stopped.")
+
+    finally:
+        release_single_instance_lock()
