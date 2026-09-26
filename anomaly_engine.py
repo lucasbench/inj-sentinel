@@ -579,6 +579,42 @@ def money_display(value):
 
     return f"${value:,.2f}"
 
+def process_latest_windows():
+
+    initialize_paper_tables()
+    initialize_alert_tables()
+
+    processed = 0
+    paper_events_recorded = 0
+    alerts_recorded = 0
+
+    with sqlite3.connect(DB_FILE) as conn:
+
+        symbols = get_symbols(conn)
+
+        for symbol in symbols:
+
+            result = analyze_symbol(
+                conn,
+                symbol
+            )
+
+            if not result:
+                continue
+
+            processed += 1
+
+            if record_anomaly_event(result):
+                paper_events_recorded += 1
+
+            if record_qualified_alert(result):
+                alerts_recorded += 1
+
+    return {
+        "processed": processed,
+        "paper_events_recorded": paper_events_recorded,
+        "alerts_recorded": alerts_recorded
+    }
 
 def main():
 

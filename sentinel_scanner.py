@@ -6,6 +6,7 @@ import sys
 
 from sentinel_logging import setup_logger
 from paper_engine import update_event_outcomes
+from anomaly_engine import process_latest_windows
 
 logger = setup_logger("sentinel.stream")
 db_logger = setup_logger("sentinel.database")
@@ -1058,6 +1059,39 @@ async def database_window_clock():
             f"Saved window for "
             f"{len(MARKETS)} markets."
         )
+
+
+        try:
+
+            analysis_summary = process_latest_windows()
+
+            db_logger.info(
+                "Anomaly processing completed | "
+                "markets=%s | paper_events=%s | alerts=%s",
+                analysis_summary["processed"],
+                analysis_summary["paper_events_recorded"],
+                analysis_summary["alerts_recorded"]
+            )
+
+            print(
+                "Anomaly processing completed: "
+                f"{analysis_summary['processed']} markets | "
+                f"{analysis_summary['paper_events_recorded']} "
+                "paper events | "
+                f"{analysis_summary['alerts_recorded']} alerts"
+            )
+
+        except Exception as error:
+
+            db_logger.exception(
+                "Anomaly processing failed: %s",
+                error
+            )
+
+            print(
+                "WARNING: Anomaly processing failed. "
+                "Scanner will continue."
+            )
 
         try:
             print("Updating paper event outcomes...")
