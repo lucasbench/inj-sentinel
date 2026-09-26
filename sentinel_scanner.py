@@ -5,6 +5,7 @@ import msvcrt
 import sys
 
 from sentinel_logging import setup_logger
+from paper_engine import update_event_outcomes
 
 logger = setup_logger("sentinel.stream")
 db_logger = setup_logger("sentinel.database")
@@ -1057,6 +1058,21 @@ async def database_window_clock():
             f"Saved window for "
             f"{len(MARKETS)} markets."
         )
+
+        try:
+            print("Updating paper event outcomes...")
+            update_event_outcomes()
+            print("Paper event outcomes updated.")
+            db_logger.info(
+                "Paper event outcomes updated."
+            )
+
+        except sqlite3.Error as error:
+
+            db_logger.warning(
+                "Paper outcome update failed: %s",
+                error
+            )
 
 # ==========================================
 # TRADE PROCESSING

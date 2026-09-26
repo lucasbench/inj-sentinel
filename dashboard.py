@@ -57,6 +57,103 @@ PAGE = """
             color: #8fa8c2;
         }
 
+        .journal-wrapper {
+            overflow-x: auto;
+            margin-bottom: 40px;
+            border: 1px solid #303842;
+            border-radius: 10px;
+            background: #111820;
+        }
+
+        .journal-table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 1000px;
+        }
+
+        .journal-table th {
+            padding: 12px 14px;
+            text-align: left;
+            font-size: 11px;
+            letter-spacing: 0.8px;
+            color: #8fa8c2;
+            border-bottom: 1px solid #303842;
+        }
+
+        .journal-table td {
+            padding: 13px 14px;
+            border-bottom: 1px solid #202832;
+            font-size: 13px;
+            vertical-align: middle;
+        }
+
+        .journal-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .journal-symbol {
+            font-weight: 700;
+        }
+
+        .journal-evidence {
+            max-width: 300px;
+            color: #aebdca;
+        }
+
+        .journal-empty {
+            text-align: center;
+            color: #718096;
+            padding: 30px !important;
+        }
+
+        .journal-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+        }
+
+        .journal-win {
+            background: rgba(46, 204, 113, 0.14);
+            color: #45d483;
+        }
+
+        .journal-loss {
+            background: rgba(255, 92, 92, 0.14);
+            color: #ff6b6b;
+        }
+
+        .journal-pending {
+            background: rgba(241, 196, 15, 0.14);
+            color: #f1c40f;
+        }
+
+        .journal-no-data {
+            background: rgba(127, 140, 141, 0.14);
+            color: #9aa4ad;
+        }
+
+        .journal-na {
+            color: #718096;
+        }
+
+        .journal-bullish {
+            color: #45d483;
+            font-weight: 700;
+        }
+
+        .journal-bearish {
+            color: #ff6b6b;
+            font-weight: 700;
+        }
+
+        .journal-mixed {
+            color: #f1c40f;
+            font-weight: 700;
+        }
+
         .performance-stat-card {
             background: #151b21;
             border: 1px solid #303842;
@@ -336,6 +433,39 @@ PAGE = """
     </div>
 
     <h2>Signal Performance</h2>
+    <h2>Signal Journal</h2>
+
+        <div class="journal-wrapper">
+
+            <table class="journal-table">
+
+                <thead>
+                    <tr>
+                        <th>TIME</th>
+                        <th>MARKET</th>
+                        <th>DIRECTION</th>
+                        <th>SCORE</th>
+                        <th>EVIDENCE</th>
+                        <th>5M</th>
+                        <th>15M</th>
+                        <th>30M</th>
+                        <th>60M</th>
+                    </tr>
+                </thead>
+
+                <tbody id="signal-journal">
+
+                    <tr>
+                        <td colspan="9" class="journal-empty">
+                            Waiting for signal history...
+                        </td>
+                    </tr>
+
+                </tbody>
+
+            </table>
+
+        </div> 
 
     <div class="performance-summary">
 
@@ -603,6 +733,8 @@ PAGE = """
 </div>
 
         <script>
+        
+
         async function refreshSentinel() {
             try {
                 const response = await fetch("/api/status");
@@ -665,6 +797,112 @@ PAGE = """
                     qualifiedAlertCount.textContent =
                         data.qualified_alerts;
                 }
+
+                // ==========================================
+                // SIGNAL JOURNAL
+                // ==========================================
+                const outcomeBadge = value => {
+
+                    const classMap = {
+                        "WIN": "journal-win",
+                        "LOSS": "journal-loss",
+                        "PENDING": "journal-pending",
+                        "NO DATA": "journal-no-data",
+                        "N/A": "journal-na"
+                    };
+
+                    const cssClass =
+                        classMap[value] || "journal-na";
+
+                    return `
+                        <span class="journal-badge ${cssClass}">
+                            ${value}
+                        </span>
+                    `;
+                };
+
+
+                const directionBadge = value => {
+
+                    const classMap = {
+                        "BULLISH": "journal-bullish",
+                        "BEARISH": "journal-bearish",
+                        "MIXED": "journal-mixed"
+                    };
+
+                    const cssClass =
+                        classMap[value] || "journal-na";
+
+                    return `
+                        <span class="${cssClass}">
+                            ${value}
+                        </span>
+                    `;
+                };
+                const journalBody =
+                    document.getElementById("signal-journal");
+
+                if (journalBody) {
+
+                    const journal = data.journal || [];
+
+                    if (journal.length === 0) {
+
+                        journalBody.innerHTML = `
+                            <tr>
+                                <td colspan="9" class="journal-empty">
+                                    No signal history yet.
+                                </td>
+                            </tr>
+                        `;
+
+                    } else {
+
+                        journalBody.innerHTML = journal.map(entry => {
+
+                            const detectedTime = entry.detected_at
+                                ? new Date(
+                                    entry.detected_at * 1000
+                                ).toLocaleString()
+                                : "—";
+
+                            const direction =
+                                entry.direction || "N/A";
+
+                            const evidence =
+                                entry.direction_reasons || "—";
+
+                            return `
+                                <tr>
+                                    <td>${detectedTime}</td>
+
+                                    <td class="journal-symbol">
+                                        ${entry.symbol}
+                                    </td>
+
+                                    <td>
+                                        ${directionBadge(direction)}
+                                    </td>
+
+                                    <td>
+                                        ${entry.anomaly_score}
+                                    </td>
+
+                                    <td class="journal-evidence">
+                                        ${evidence}
+                                    </td>
+
+                                    <td>${outcomeBadge(entry.outcome_5m)}</td>
+                                    <td>${outcomeBadge(entry.outcome_15m)}</td>
+                                    <td>${outcomeBadge(entry.outcome_30m)}</td>
+                                    <td>${outcomeBadge(entry.outcome_60m)}</td>
+                                </tr>
+                            `;
+
+                        }).join("");
+                    }
+                }
+
                 const performance =
                     data.signal_performance;
 
@@ -1293,6 +1531,149 @@ def get_signal_performance(conn):
         "horizons": stats,
     }
 
+def evaluate_journal_outcome(
+    direction,
+    market_return,
+    detected_at,
+    horizon_seconds
+):
+    # Horizon has not happened yet.
+    maturity_time = detected_at + horizon_seconds
+
+    if int(time.time()) < maturity_time:
+        return "PENDING"
+
+    # Horizon passed, but no usable market price exists.
+    if market_return is None:
+        return "NO DATA"
+
+    # We have market data, but this observation
+    # did not produce a directional prediction.
+    if direction not in ("BULLISH", "BEARISH"):
+        return "N/A"
+
+    # Directional signal can be evaluated normally.
+    return evaluate_outcome(
+        direction,
+        market_return
+    )
+
+
+def get_signal_journal(conn, limit=50):
+
+    rows = conn.execute("""
+        SELECT
+            p.id,
+            p.symbol,
+            p.detected_at,
+            p.window_start,
+            p.reference_price,
+            p.anomaly_score,
+            p.trade_ratio,
+            p.notional_ratio,
+            p.range_ratio,
+            p.buy_pct,
+            p.price_change_pct,
+            p.direction,
+            p.direction_score,
+            p.direction_reasons,
+
+            p.return_5m,
+            p.return_15m,
+            p.return_30m,
+            p.return_60m,
+
+            a.confidence,
+            a.status AS alert_status
+
+        FROM paper_events p
+
+        LEFT JOIN alerts a
+            ON a.symbol = p.symbol
+            AND a.window_start = p.window_start
+
+        ORDER BY p.detected_at DESC
+
+        LIMIT ?
+    """, (limit,)).fetchall()
+
+    journal = []
+
+    for row in rows:
+
+        journal.append({
+            "id": row["id"],
+            "symbol": row["symbol"],
+            "detected_at": row["detected_at"],
+            "window_start": row["window_start"],
+            "reference_price": row["reference_price"],
+            "anomaly_score": row["anomaly_score"],
+            "trade_ratio": row["trade_ratio"],
+            "notional_ratio": row["notional_ratio"],
+            "range_ratio": row["range_ratio"],
+            "buy_pct": row["buy_pct"],
+            "price_change_pct": row["price_change_pct"],
+            "direction": row["direction"],
+            "direction_score": row["direction_score"],
+            "direction_reasons": row["direction_reasons"],
+
+            "return_5m": row["return_5m"],
+            "return_15m": row["return_15m"],
+            "return_30m": row["return_30m"],
+            "return_60m": row["return_60m"],
+
+            "directional_return_5m": directional_return(
+                row["direction"],
+                row["return_5m"]
+            ),
+            "directional_return_15m": directional_return(
+                row["direction"],
+                row["return_15m"]
+            ),
+            "directional_return_30m": directional_return(
+                row["direction"],
+                row["return_30m"]
+            ),
+            "directional_return_60m": directional_return(
+                row["direction"],
+                row["return_60m"]
+            ),
+
+            "outcome_5m": evaluate_journal_outcome(
+                row["direction"],
+                row["return_5m"],
+                row["detected_at"],
+                5 * 60
+            ),
+
+            "outcome_15m": evaluate_journal_outcome(
+                row["direction"],
+                row["return_15m"],
+                row["detected_at"],
+                15 * 60
+            ),
+
+            "outcome_30m": evaluate_journal_outcome(
+                row["direction"],
+                row["return_30m"],
+                row["detected_at"],
+                30 * 60
+            ),
+
+            "outcome_60m": evaluate_journal_outcome(
+                row["direction"],
+                row["return_60m"],
+                row["detected_at"],
+                60 * 60
+            ),
+
+            "confidence": row["confidence"],
+            "alert_status": row["alert_status"],
+            "qualified": row["confidence"] is not None
+        })
+
+    return journal
+
 def get_dashboard_data():
 
     with get_connection() as conn:
@@ -1438,6 +1819,10 @@ def api_status():
 
             performance = get_signal_performance(conn)
 
+            journal = get_signal_journal(
+                conn,
+                limit=50
+            )
 
         scanner_status = "OFFLINE"
         scanner_heartbeat_age = None
@@ -1472,7 +1857,6 @@ def api_status():
                 "ok": False,
                 "error": "Database temporarily unavailable"
             }), 503
-
 
     alert_data = []
 
@@ -1540,7 +1924,7 @@ def api_status():
         "qualified_alerts": qualified_alerts,
         "markets": markets,
         "performance": performance,
-
+        "journal": journal,
         "scanner": {
             "status": scanner_status,
             "heartbeat_age": scanner_heartbeat_age,
