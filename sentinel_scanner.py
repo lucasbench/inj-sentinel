@@ -166,7 +166,14 @@ def initialize_database():
                 UNIQUE(market_id, window_start)
             )
         """)
-
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS system_health (
+                component TEXT PRIMARY KEY,
+                last_heartbeat INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                details TEXT
+            )
+        """)
         conn.execute("""
             CREATE INDEX IF NOT EXISTS
             idx_market_windows_symbol_time
@@ -176,6 +183,47 @@ def initialize_database():
         conn.commit()
 
     print(f"History database ready: {DB_FILE}")
+
+def update_heartbeat(
+    component="scanner",
+    status="ONLINE",
+    details=None
+):
+    try:
+        with sqlite3.connect(
+            DB_FILE,
+            timeout=5
+        ) as conn:
+
+            conn.execute("""
+                INSERT INTO system_health (
+                    component,
+                    last_heartbeat,
+                    status,
+                    details
+                )
+                VALUES (?, ?, ?, ?)
+
+                ON CONFLICT(component)
+                DO UPDATE SET
+                    last_heartbeat = excluded.last_heartbeat,
+                    status = excluded.status,
+                    details = excluded.details
+            """, (
+                component,
+                int(time.time()),
+                status,
+                details
+            ))
+
+            conn.commit()
+
+    except sqlite3.Error as error:
+        db_logger.warning(
+            "Heartbeat update failed: %s",
+            error
+        )
+
 
 # Migarte DB
 
@@ -1304,6 +1352,8 @@ async def main():
     network = Network.mainnet()
 
     initialize_database()
+
+
     migrate_database()
 
     await discover_markets(network)
@@ -1321,10 +1371,11 @@ async def main():
     print("Press CTRL+C to stop.\n")
 
     last_dashboard = 0
+    last_heartbeat = 0
 
     async def callback(event):
 
-        nonlocal last_dashboard
+        nonlocal last_dashboard, last_heartbeat
 
         for trade in event["derivativeTrades"]:
             process_trade(trade)
@@ -1332,11 +1383,16 @@ async def main():
         now = time.time()
 
         if (
-            event["derivativeTrades"]
-            and now - last_dashboard >= 15
+        event["derivativeTrades"]
+        and now - last_heartbeat >= 15
         ):
-            print_dashboard()
-            last_dashboard = now
+            update_heartbeat(
+                component="scanner",
+                status="ONLINE",
+                details="Injective stream receiving trades"
+            )
+
+            last_heartbeat = now
 
     reconnect_delay = 5
     max_reconnect_delay = 60

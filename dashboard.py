@@ -1,5 +1,5 @@
 import sqlite3
-
+import time
 from alert_engine import directional_return, evaluate_outcome
 
 from pathlib import Path
@@ -49,6 +49,12 @@ PAGE = """
             grid-template-columns: repeat(5, 1fr);
             gap: 18px;
             margin-bottom: 40px;
+        }
+
+        .scanner-detail {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #8fa8c2;
         }
 
         .performance-stat-card {
@@ -268,6 +274,26 @@ PAGE = """
             <div class="card-label">
                 Database
             </div>
+
+            <div class="card">
+        <div class="card-label">
+            Scanner
+        </div>
+
+        <div
+            class="card-value healthy"
+            id="scanner-status"
+        >
+            CHECKING
+        </div>
+
+        <div
+            class="scanner-detail"
+            id="scanner-detail"
+            >
+                Waiting for heartbeat...
+            </div>
+        </div>
 
             <div class="card-value healthy">
                 ONLINE
@@ -619,6 +645,11 @@ PAGE = """
                     document.getElementById(
                         "qualified-alert-count"
                     );
+                const scannerStatus =
+                    document.getElementById("scanner-status");
+
+                const scannerDetail =
+                    document.getElementById("scanner-detail");
 
                 if (marketCount) {
                     marketCount.textContent =
@@ -713,7 +744,28 @@ PAGE = """
                         }
                     });
                 }
+                if (data.scanner) {
 
+                    if (scannerStatus) {
+                        scannerStatus.textContent =
+                            data.scanner.status;
+                    }
+
+                    if (scannerDetail) {
+
+                        if (
+                            data.scanner.heartbeat_age !== null
+                        ) {
+                            scannerDetail.textContent =
+                                "Last trade heartbeat " +
+                                data.scanner.heartbeat_age +
+                                "s ago";
+                        } else {
+                            scannerDetail.textContent =
+                                "No heartbeat received";
+                        }
+                    }
+                }
                 // ==========================================
                 // LIVE MARKET TABLE
                 // ==========================================
@@ -1342,6 +1394,15 @@ def api_status():
                 FROM alerts
             """).fetchone()[0]
 
+            scanner_health = conn.execute("""
+                SELECT
+                    last_heartbeat,
+                    status,
+                    details
+                FROM system_health
+                WHERE component = 'scanner'
+            """).fetchone()
+
             alerts = conn.execute("""
                 SELECT
                     a.id,
@@ -1377,84 +1438,115 @@ def api_status():
 
             performance = get_signal_performance(conn)
 
-        alert_data = []
 
-        for alert in alerts:
-            alert_data.append({
-                "id": alert["id"],
-                "symbol": alert["symbol"],
-                "window_start": alert["window_start"],
-                "created_at": alert["created_at"],
-                "direction": alert["direction"],
-                "confidence": alert["confidence"],
-                "anomaly_score": alert["anomaly_score"],
-                "reference_price": alert["reference_price"],
-                "trade_ratio": alert["trade_ratio"],
-                "notional_ratio": alert["notional_ratio"],
-                "range_ratio": alert["range_ratio"],
-                "buy_pct": alert["buy_pct"],
-                "price_change_pct": alert["price_change_pct"],
-                "status": alert["status"],
+        scanner_status = "OFFLINE"
+        scanner_heartbeat_age = None
+        scanner_details = None
 
-                "return_5m": alert["return_5m"],
-                "return_15m": alert["return_15m"],
-                "return_30m": alert["return_30m"],
-                "return_60m": alert["return_60m"],
+        if scanner_health:
 
-                "directional_return_5m": directional_return(
-                    alert["direction"],
-                    alert["return_5m"]
-                ),
-                "directional_return_15m": directional_return(
-                    alert["direction"],
-                    alert["return_15m"]
-                ),
-                "directional_return_30m": directional_return(
-                    alert["direction"],
-                    alert["return_30m"]
-                ),
-                "directional_return_60m": directional_return(
-                    alert["direction"],
-                    alert["return_60m"]
-                ),
-                "outcome_5m": evaluate_outcome(
-                    alert["direction"],
-                    alert["return_5m"]
-                ),
-                "outcome_15m": evaluate_outcome(
-                    alert["direction"],
-                    alert["return_15m"]
-                ),
-                "outcome_30m": evaluate_outcome(
-                    alert["direction"],
-                    alert["return_30m"]
-                ),
-                "outcome_60m": evaluate_outcome(
-                    alert["direction"],
-                    alert["return_60m"]
-                )
-            })
-            
-        return jsonify({
-            "ok": True,
-            "alerts": alert_data,
-            "market_count": len(markets),
-            "paper_events": paper_events,
-            "qualified_alerts": qualified_alerts,
-            "markets": markets,
-            "signal_performance": performance
-        })
+            scanner_heartbeat_age = max(
+                0,
+                int(time.time()) -
+                scanner_health["last_heartbeat"]
+            )
+
+            scanner_details = scanner_health["details"]
+
+            if scanner_heartbeat_age <= 30:
+                scanner_status = "ONLINE"
+
+            elif scanner_heartbeat_age <= 90:
+                scanner_status = "STALE"
+
+            else:
+                scanner_status = "OFFLINE"
 
     except sqlite3.Error:
 
-        app.logger.exception(
-            "Dashboard database read failed"
-        )
+            app.logger.exception(
+                "Dashboard database read failed"
+            )
 
-        return jsonify({
-            "ok": False,
-            "error": "Database temporarily unavailable"
-        }), 503
+            return jsonify({
+                "ok": False,
+                "error": "Database temporarily unavailable"
+            }), 503
+
+
+    alert_data = []
+
+    for alert in alerts:
+        alert_data.append({
+            "id": alert["id"],
+            "symbol": alert["symbol"],
+            "window_start": alert["window_start"],
+            "created_at": alert["created_at"],
+            "direction": alert["direction"],
+            "confidence": alert["confidence"],
+            "anomaly_score": alert["anomaly_score"],
+            "reference_price": alert["reference_price"],
+            "trade_ratio": alert["trade_ratio"],
+            "notional_ratio": alert["notional_ratio"],
+            "range_ratio": alert["range_ratio"],
+            "buy_pct": alert["buy_pct"],
+            "price_change_pct": alert["price_change_pct"],
+            "status": alert["status"],
+
+            "return_5m": alert["return_5m"],
+            "return_15m": alert["return_15m"],
+            "return_30m": alert["return_30m"],
+            "return_60m": alert["return_60m"],
+
+            "directional_return_5m": directional_return(
+                alert["direction"],
+                alert["return_5m"]
+            ),
+            "directional_return_15m": directional_return(
+                alert["direction"],
+                alert["return_15m"]
+            ),
+            "directional_return_30m": directional_return(
+                alert["direction"],
+                alert["return_30m"]
+            ),
+            "directional_return_60m": directional_return(
+                alert["direction"],
+                alert["return_60m"]
+            ),
+            "outcome_5m": evaluate_outcome(
+                alert["direction"],
+                alert["return_5m"]
+            ),
+            "outcome_15m": evaluate_outcome(
+                alert["direction"],
+                alert["return_15m"]
+            ),
+            "outcome_30m": evaluate_outcome(
+                alert["direction"],
+                alert["return_30m"]
+            ),
+            "outcome_60m": evaluate_outcome(
+                alert["direction"],
+                alert["return_60m"]
+            )
+        })
+            
+    return jsonify({
+        "ok": True,
+        "alerts": alert_data,
+        "market_count": len(markets),
+        "paper_events": paper_events,
+        "qualified_alerts": qualified_alerts,
+        "markets": markets,
+        "performance": performance,
+
+        "scanner": {
+            "status": scanner_status,
+            "heartbeat_age": scanner_heartbeat_age,
+            "details": scanner_details
+        }
+    })
 
 @app.route("/")
 def dashboard():
