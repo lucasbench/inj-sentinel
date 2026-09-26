@@ -14,6 +14,9 @@ MIN_ACTIVE_BASELINE_WINDOWS = 12
 # windows used to calculate a market baseline.
 BASELINE_WINDOW_LIMIT = 100
 
+MIN_ACTIVE_WINDOW_PCT = 25.0
+MIN_AVG_ACTIVE_TRADES = 3.0
+
 PAPER_EVENT_THRESHOLD = 50
 
 def safe_ratio(current, baseline):
@@ -101,10 +104,18 @@ def qualify_signal(
     direction_score,
     trade_count,
     trade_ratio,
-    notional_ratio
+    notional_ratio,
+    market_quality
 ):
 
     reasons = []
+
+    # Only markets with sufficient historical
+    # data quality may produce qualified alerts.
+    if market_quality != "READY":
+        return False, "LOW", [
+            f"market quality is {market_quality.lower()}"
+        ]
 
     # Anomaly must be meaningful.
     if anomaly_score < 50:
@@ -285,6 +296,21 @@ def analyze_symbol(conn, symbol):
     # Total number of active historical windows available.
     active_observations = len(active_history)
 
+    observations = len(history)
+
+    active_window_pct = (
+        (active_observations / observations) * 100
+        if observations > 0
+        else 0.0
+    )
+
+    avg_active_trades = (
+        sum(row[1] for row in active_history)
+        / active_observations
+        if active_observations > 0
+        else 0.0
+    )
+
     # Use only the most recent active windows
     # when calculating the baseline.
     baseline_history = active_history[
@@ -301,6 +327,10 @@ def analyze_symbol(conn, symbol):
             "active_observations": 0,
             "baseline_observations": 0,
             "ready": False,
+
+            "active_window_pct": 0.0,
+            "avg_active_trades": 0.0,
+            "market_quality": "WARMING",
 
             "anomaly_score": 0,
             "triggers": [],
@@ -347,7 +377,6 @@ def analyze_symbol(conn, symbol):
         if row[3] is not None
     ]
 
-    observations = len(history)
 
     median_trades = statistics.median(
         historical_trades
@@ -382,10 +411,26 @@ def analyze_symbol(conn, symbol):
         else None
     )
 
-    ready = (
+    baseline_ready = (
         active_observations
         >= MIN_ACTIVE_BASELINE_WINDOWS
     )
+
+    market_quality = (
+        "READY"
+        if (
+            baseline_ready
+            and active_window_pct >= MIN_ACTIVE_WINDOW_PCT
+            and avg_active_trades >= MIN_AVG_ACTIVE_TRADES
+        )
+        else (
+            "THIN"
+            if baseline_ready
+            else "WARMING"
+        )
+    )
+
+    ready = baseline_ready
     
     anomaly_score, triggers = (
         calculate_anomaly_score(
@@ -414,7 +459,8 @@ def analyze_symbol(conn, symbol):
             direction_score=direction_score,
             trade_count=current_trades,
             trade_ratio=trade_ratio,
-            notional_ratio=notional_ratio
+            notional_ratio=notional_ratio,
+            market_quality=market_quality
         )
     )
 
@@ -426,6 +472,10 @@ def analyze_symbol(conn, symbol):
         "active_observations": active_observations,
         "baseline_observations": baseline_observations,
         "ready": ready,
+
+        "active_window_pct": active_window_pct,
+        "avg_active_trades": avg_active_trades,
+        "market_quality": market_quality,
 
         "anomaly_score": anomaly_score,
         "triggers": triggers,
@@ -643,11 +693,9 @@ def main():
 
     for r in results:
 
-        status = (
-            "READY"
-            if r["ready"]
-            else "WARMING"
-        )
+        status = r["market_quality"]
+
+        
         event_recorded = record_anomaly_event(r)
         alert_recorded = record_qualified_alert(r)
 

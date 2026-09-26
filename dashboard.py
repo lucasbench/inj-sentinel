@@ -1,6 +1,7 @@
 import sqlite3
 import time
 from alert_engine import directional_return, evaluate_outcome
+from anomaly_engine import analyze_symbol
 
 from pathlib import Path
 
@@ -539,6 +540,7 @@ PAGE = """
         <thead>
             <tr>
                 <th>Symbol</th>
+                <th>Quality</th>
                 <th>Price</th>
                 <th>Trades</th>
                 <th>Buy %</th>
@@ -555,6 +557,11 @@ PAGE = """
 
                 <td>
                     <strong>{{ market.symbol }}</strong>
+                </td>
+                <td class="market-quality">
+                    <span class="quality-badge quality-{{ market.market_quality|lower }}">
+                        {{ market.market_quality }}
+                    </span>
                 </td>
 
                 <td class="market-price">
@@ -1678,24 +1685,66 @@ def get_dashboard_data():
 
     with get_connection() as conn:
 
-        markets = conn.execute("""
-            SELECT
-                symbol,
-                close_price,
-                trade_count,
-                buy_pct,
-                price_change_pct,
-                price_range_pct,
-                window_start
-            FROM market_windows mw
-            WHERE window_start = (
-                SELECT MAX(mw2.window_start)
-                FROM market_windows mw2
-                WHERE mw2.symbol = mw.symbol
-            )
-            ORDER BY symbol
-        """).fetchall()
+        market_rows = conn.execute("""
+        SELECT
+            symbol,
+            close_price,
+            trade_count,
+            buy_pct,
+            price_change_pct,
+            price_range_pct,
+            window_start
+        FROM market_windows mw
+        WHERE window_start = (
+            SELECT MAX(mw2.window_start)
+            FROM market_windows mw2
+            WHERE mw2.symbol = mw.symbol
+        )
+        ORDER BY symbol
+    """).fetchall()
 
+    markets = []
+
+    for row in market_rows:
+
+        analysis = analyze_symbol(
+            conn,
+            row["symbol"]
+        )
+
+        markets.append({
+            "symbol": row["symbol"],
+            "close_price": row["close_price"],
+            "trade_count": row["trade_count"],
+            "buy_pct": row["buy_pct"],
+            "price_change_pct": row["price_change_pct"],
+            "price_range_pct": row["price_range_pct"],
+            "window_start": row["window_start"],
+
+            "market_quality": (
+                analysis["market_quality"]
+                if analysis
+                else "UNKNOWN"
+            ),
+
+            "active_window_pct": (
+                analysis["active_window_pct"]
+                if analysis
+                else None
+            ),
+
+            "avg_active_trades": (
+                analysis["avg_active_trades"]
+                if analysis
+                else None
+            ),
+
+            "baseline_observations": (
+                analysis["baseline_observations"]
+                if analysis
+                else 0
+            )
+        })
         paper_events = conn.execute("""
             SELECT
                 symbol,
@@ -1755,6 +1804,12 @@ def api_status():
             markets = []
 
             for row in rows:
+
+                analysis = analyze_symbol(
+                    conn,
+                    row["symbol"]
+                )
+
                 markets.append({
                     "symbol": row["symbol"],
                     "price": row["close_price"],
@@ -1762,7 +1817,31 @@ def api_status():
                     "buy_pct": row["buy_pct"],
                     "price_change_pct": row["price_change_pct"],
                     "range_pct": row["price_range_pct"],
-                    "window_start": row["window_start"]
+                    "window_start": row["window_start"],
+
+                    "market_quality": (
+                        analysis["market_quality"]
+                        if analysis
+                        else "UNKNOWN"
+                    ),
+
+                    "active_window_pct": (
+                        analysis["active_window_pct"]
+                        if analysis
+                        else None
+                    ),
+
+                    "avg_active_trades": (
+                        analysis["avg_active_trades"]
+                        if analysis
+                        else None
+                    ),
+
+                    "baseline_observations": (
+                        analysis["baseline_observations"]
+                        if analysis
+                        else 0
+                    )
                 })
 
             paper_events = conn.execute("""
