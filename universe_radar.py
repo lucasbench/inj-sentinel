@@ -2,6 +2,10 @@ import sqlite3
 import time
 from pathlib import Path
 
+import asyncio
+
+from promotion_engine import process_promotions
+
 import requests
 import statistics
 from datetime import datetime, timezone
@@ -476,6 +480,49 @@ def run_continuous():
                 "WARNING: Universe radar cycle failed:"
             )
             print(error)
+
+        else:
+
+            try:
+
+                print()
+                print(
+                    "Running automatic promotion "
+                    "evaluation..."
+                )
+
+                promotion_rows = asyncio.run(
+                    process_promotions()
+                )
+
+                promoted_count = sum(
+                    1
+                    for row in promotion_rows
+                    if row["promotion_state"]
+                    == "PROMOTED"
+                )
+
+                pending_count = sum(
+                    1
+                    for row in promotion_rows
+                    if row["promotion_state"]
+                    == "PENDING"
+                )
+
+                print(
+                    "Promotion evaluation completed: "
+                    f"{promoted_count} promoted | "
+                    f"{pending_count} pending"
+                )
+
+            except Exception as error:
+
+                print()
+                print(
+                    "WARNING: Automatic promotion "
+                    "evaluation failed."
+                )
+                print(error)
 
         elapsed = time.time() - cycle_started
 
