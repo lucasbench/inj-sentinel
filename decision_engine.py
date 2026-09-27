@@ -1,0 +1,356 @@
+import sqlite3
+import time
+from pathlib import Path
+
+
+DB_FILE = Path("sentinel_history.db")
+WINDOW_SECONDS = 300
+ACTIONABLE_SECONDS = 300
+
+PAPER_ACCOUNT_BALANCE = 100.00
+
+RISK_PER_TRADE_PCT = 1.0
+STOP_LOSS_PCT = 1.0
+RISK_REWARD_RATIO = 2.0
+
+
+def get_connection():
+
+    conn = sqlite3.connect(DB_FILE)
+    conn.row_factory = sqlite3.Row
+
+    return conn
+
+
+def load_latest_qualified_signals(conn):
+
+    return conn.execute("""
+        SELECT
+            a.id,
+            a.symbol,
+            a.window_start,
+            a.created_at,
+            a.direction,
+            a.confidence,
+            a.anomaly_score,
+            a.reference_price,
+            a.trade_ratio,
+            a.notional_ratio,
+            a.range_ratio,
+            a.buy_pct,
+            a.price_change_pct,
+            a.status
+
+        FROM alerts a
+
+        WHERE a.status = 'PAPER'
+
+        ORDER BY a.window_start DESC
+    """).fetchall()
+
+def get_signal_age(signal):
+
+    now = int(time.time())
+
+    window_end = (
+        signal["window_start"]
+        + WINDOW_SECONDS
+    )
+
+    return max(
+        0,
+        now - window_end
+    )
+
+
+def calculate_trade_proposal(
+    decision,
+    entry_price
+):
+
+    if decision not in ("LONG", "SHORT"):
+        return None
+
+    if entry_price is None or entry_price <= 0:
+        return None
+
+    risk_amount = (
+        PAPER_ACCOUNT_BALANCE
+        * (RISK_PER_TRADE_PCT / 100)
+    )
+
+    stop_distance = (
+        entry_price
+        * (STOP_LOSS_PCT / 100)
+    )
+
+    if stop_distance <= 0:
+        return None
+
+    quantity = (
+        risk_amount
+        / stop_distance
+    )
+
+    target_distance = (
+        stop_distance
+        * RISK_REWARD_RATIO
+    )
+
+    if decision == "LONG":
+
+        stop_price = (
+            entry_price
+            - stop_distance
+        )
+
+        target_price = (
+            entry_price
+            + target_distance
+        )
+
+    else:
+
+        stop_price = (
+            entry_price
+            + stop_distance
+        )
+
+        target_price = (
+            entry_price
+            - target_distance
+        )
+
+    position_notional = (
+        quantity
+        * entry_price
+    )
+
+    return {
+        "entry_price": entry_price,
+        "stop_price": stop_price,
+        "target_price": target_price,
+
+        "risk_amount": risk_amount,
+        "risk_pct": RISK_PER_TRADE_PCT,
+
+        "quantity": quantity,
+        "position_notional": position_notional,
+
+        "risk_reward_ratio":
+            RISK_REWARD_RATIO,
+    }
+
+def make_trade_decision(signal):
+
+    reasons = []
+
+    symbol = signal["symbol"]
+    direction = signal["direction"]
+    reference_price = signal["reference_price"]
+    signal_age = get_signal_age(signal)
+
+    # ------------------------------------------
+    # BASIC SAFETY / DATA VALIDATION
+    # ------------------------------------------
+    if signal_age > ACTIONABLE_SECONDS:
+
+        return {
+            "alert_id": signal["id"],
+            "symbol": symbol,
+            "decision": "NO_TRADE",
+            "reason": "signal expired",
+            "signal_age": signal_age,
+        }
+    if reference_price is None or reference_price <= 0:
+
+        return {
+            "symbol": symbol,
+            "decision": "NO_TRADE",
+            "reason": "invalid reference price",
+        }
+
+    if direction not in ("BULLISH", "BEARISH"):
+
+        return {
+            "symbol": symbol,
+            "decision": "NO_TRADE",
+            "reason": "direction is not tradeable",
+        }
+
+    # ------------------------------------------
+    # SIGNAL -> TRADE DIRECTION
+    # ------------------------------------------
+
+    if direction == "BULLISH":
+        decision = "LONG"
+
+    else:
+        decision = "SHORT"
+
+    proposal = calculate_trade_proposal(
+    decision,
+    reference_price
+    )
+
+    if proposal is None:
+
+        return {
+            "alert_id": signal["id"],
+            "symbol": symbol,
+            "decision": "NO_TRADE",
+            "reason": "trade proposal calculation failed",
+        }
+
+    reasons.append("qualified signal")
+    reasons.append("valid reference price")
+    reasons.append("tradeable direction")
+
+    return {
+        "alert_id": signal["id"],
+        "symbol": symbol,
+        "window_start": signal["window_start"],
+
+        "decision": decision,
+        "actionable": True,
+        "signal_age": signal_age,
+        "proposal": proposal,
+
+        "reference_price": reference_price,
+
+        "direction": direction,
+        "confidence": signal["confidence"],
+        "anomaly_score": signal["anomaly_score"],
+
+        "trade_ratio": signal["trade_ratio"],
+        "notional_ratio": signal["notional_ratio"],
+        "range_ratio": signal["range_ratio"],
+
+        "reasons": reasons,
+    }
+
+
+def generate_trade_decisions():
+
+    with get_connection() as conn:
+
+        signals = load_latest_qualified_signals(conn)
+
+    decisions = [
+        make_trade_decision(signal)
+        for signal in signals
+    ]
+
+    return decisions
+
+
+def display_decisions(decisions):
+
+    print()
+    print("=" * 72)
+    print("SENTINEL DECISION ENGINE")
+    print("=" * 72)
+
+    if not decisions:
+
+        print()
+        print("No qualified signals available.")
+        return
+
+    for decision in decisions:
+
+        print()
+
+        print(
+            f"{decision['symbol']} | "
+            f"{decision['decision']}"
+        )
+
+        print("-" * 40)
+
+        if decision["decision"] == "NO_TRADE":
+
+            print(
+                f"Reason: "
+                f"{decision['reason']}"
+            )
+
+            continue
+
+        print(
+            f"Reference:   "
+            f"${decision['reference_price']:.6f}"
+        )
+
+        print(
+            f"Direction:   "
+            f"{decision['direction']}"
+        )
+
+        print(
+            f"Confidence:  "
+            f"{decision['confidence']}"
+        )
+
+        print(
+            f"Anomaly:     "
+            f"{decision['anomaly_score']}/100"
+        )
+
+        print(
+            "Checks:      "
+            + ", ".join(decision["reasons"])
+        )
+        proposal = decision["proposal"]
+
+        print()
+        print("TRADE PROPOSAL")
+        print(
+            f"Entry:       "
+            f"${proposal['entry_price']:.6f}"
+        )
+
+        print(
+            f"Stop:        "
+            f"${proposal['stop_price']:.6f}"
+        )
+
+        print(
+            f"Target:      "
+            f"${proposal['target_price']:.6f}"
+        )
+
+        print(
+            f"Quantity:    "
+            f"{proposal['quantity']:.6f}"
+        )
+
+        print(
+            f"Notional:    "
+            f"${proposal['position_notional']:.2f}"
+        )
+
+        print(
+            f"Risk:        "
+            f"${proposal['risk_amount']:.2f} "
+            f"({proposal['risk_pct']:.1f}%)"
+        )
+
+        print(
+            f"Risk/Reward: "
+            f"1:{proposal['risk_reward_ratio']:.1f}"
+        )
+
+    print()
+    print("=" * 72)
+
+
+def main():
+
+    decisions = generate_trade_decisions()
+
+    display_decisions(decisions)
+
+
+if __name__ == "__main__":
+    main()
