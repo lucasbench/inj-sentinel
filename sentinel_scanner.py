@@ -8,6 +8,13 @@ from sentinel_logging import setup_logger
 from paper_engine import update_event_outcomes
 from anomaly_engine import process_latest_windows
 
+from decision_engine import generate_trade_decisions
+from paper_trading import (
+    initialize_paper_trading_tables,
+    open_paper_trade,
+    update_open_paper_trades,
+)
+
 logger = setup_logger("sentinel.stream")
 db_logger = setup_logger("sentinel.database")
 
@@ -979,6 +986,89 @@ def process_database_window(symbol, trade):
     database_windows[symbol].append(trade)
 
 
+def process_paper_trading():
+
+    decisions = generate_trade_decisions()
+
+    opened = 0
+    skipped = 0
+
+    for decision in decisions:
+
+        if (
+            decision.get("decision")
+            not in ("LONG", "SHORT")
+        ):
+            skipped += 1
+            continue
+
+        if not decision.get("actionable"):
+            skipped += 1
+            continue
+
+        result = open_paper_trade(
+            alert_id=decision["alert_id"],
+            symbol=decision["symbol"],
+            direction=decision["decision"],
+            proposal=decision["proposal"],
+        )
+
+        if result["opened"]:
+
+            opened += 1
+
+            db_logger.info(
+                "Paper trade opened | "
+                "trade_id=%s | alert_id=%s | "
+                "symbol=%s | direction=%s",
+                result["trade_id"],
+                decision["alert_id"],
+                decision["symbol"],
+                decision["decision"],
+            )
+
+            print(
+                "Paper trade OPENED: "
+                f"{decision['symbol']} "
+                f"{decision['decision']} | "
+                f"trade #{result['trade_id']}"
+            )
+
+        else:
+
+            skipped += 1
+
+    management = update_open_paper_trades()
+
+    for trade in management["closed_trades"]:
+
+        db_logger.info(
+            "Paper trade closed | "
+            "trade_id=%s | symbol=%s | "
+            "reason=%s | pnl=%.4f",
+            trade["trade_id"],
+            trade["symbol"],
+            trade["exit_reason"],
+            trade["pnl_amount"],
+        )
+
+        print(
+            "Paper trade CLOSED: "
+            f"{trade['symbol']} | "
+            f"{trade['exit_reason']} | "
+            f"P&L ${trade['pnl_amount']:+.2f}"
+        )
+
+    return {
+        "decisions": len(decisions),
+        "opened": opened,
+        "skipped": skipped,
+        "open_trades_checked":
+            management["open_trades_checked"],
+        "closed":
+            management["trades_closed"],
+    }
+
 async def database_window_clock():
 
     while True:
@@ -1107,7 +1197,37 @@ async def database_window_clock():
                 "Paper outcome update failed: %s",
                 error
             )
+        try:
 
+            paper_summary = process_paper_trading()
+
+            db_logger.info(
+                "Paper trading cycle completed | "
+                "decisions=%s | opened=%s | "
+                "closed=%s",
+                paper_summary["decisions"],
+                paper_summary["opened"],
+                paper_summary["closed"],
+            )
+
+            print(
+                "Paper trading cycle completed: "
+                f"{paper_summary['decisions']} decisions | "
+                f"{paper_summary['opened']} opened | "
+                f"{paper_summary['closed']} closed"
+            )
+
+        except Exception as error:
+
+            db_logger.exception(
+                "Paper trading cycle failed: %s",
+                error
+            )
+
+            print(
+                "WARNING: Paper trading cycle failed. "
+                "Scanner will continue."
+            )
 # ==========================================
 # TRADE PROCESSING
 # ==========================================
