@@ -911,75 +911,7 @@ async def discover_markets(network):
 
     print()
 
-    # ------------------------------------------
-    # Temporary selection
-    #
-    # We don't yet have liquidity ranking here.
-    # Make sure our four known markets are included,
-    # then fill the remaining slots.
-    # ------------------------------------------
 
-    priority = ["BTC", "ETH", "INJ", "SOL"]
-
-    selected = []
-
-    for symbol in priority:
-
-        match = next(
-            (
-                market
-                for market in candidates
-                if market["symbol"] == symbol
-            ),
-            None
-        )
-
-        if match:
-            selected.append(match)
-
-    for market in candidates:
-
-        if len(selected) >= MAX_MARKETS:
-            break
-
-        already_selected = any(
-            existing["market_id"] == market["market_id"]
-            for existing in selected
-        )
-
-        if not already_selected:
-            selected.append(market)
-
-    MARKETS = {
-        market["symbol"]: market["market_id"]
-        for market in selected
-    }
-
-    MARKET_BY_ID = {
-        market_id: symbol
-        for symbol, market_id in MARKETS.items()
-    }
-
-    print(
-        
-        f"{len(candidates)}"
-    )
-
-    print(
-        f"Markets selected for monitoring: "
-        f"{len(MARKETS)}"
-    )
-
-    
-
-    for market in selected:
-
-        print(
-            f"{market['symbol']:<12} "
-            f"${market['mark_price']:,.4f}"
-        )
-
-    print()
 #Process DB window
 
 def process_database_window(symbol, trade):
