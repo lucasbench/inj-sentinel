@@ -43,6 +43,91 @@ MAX_MARKETS = 20
 
 DB_FILE = Path("sentinel_history.db")
 
+def load_promoted_market_ids():
+
+    if not DB_FILE.exists():
+        return set()
+
+    try:
+
+        with sqlite3.connect(DB_FILE) as conn:
+
+            rows = conn.execute("""
+                SELECT market_id
+                FROM market_promotions
+                WHERE promotion_state = 'PROMOTED'
+                  AND market_id IS NOT NULL
+                  AND market_id != ''
+            """).fetchall()
+
+        return {
+            row[0]
+            for row in rows
+            if row[0]
+        }
+
+    except sqlite3.Error as error:
+
+        db_logger.warning(
+            "Could not load promoted markets: %s",
+            error
+        )
+
+        return set()
+
+async def wait_for_promotion_change(
+    original_promoted_ids,
+    check_interval=30,
+):
+    while True:
+
+        await asyncio.sleep(check_interval)
+
+        current_promoted_ids = (
+            load_promoted_market_ids()
+        )
+
+        if current_promoted_ids != original_promoted_ids:
+
+            added = (
+                current_promoted_ids
+                - original_promoted_ids
+            )
+
+            removed = (
+                original_promoted_ids
+                - current_promoted_ids
+            )
+
+            db_logger.info(
+                "Promotion set changed | "
+                "added=%s | removed=%s",
+                len(added),
+                len(removed),
+            )
+
+            print()
+            print(
+                "Promotion set changed. "
+                "Refreshing Sentinel watchlist..."
+            )
+
+            if added:
+                print(
+                    f"Promoted markets added: "
+                    f"{len(added)}"
+                )
+
+            if removed:
+                print(
+                    f"Promoted markets removed: "
+                    f"{len(removed)}"
+                )
+
+            return
+
+
+
 LOCK_FILE = Path("sentinel_scanner.lock")
 _lock_handle = None
 
@@ -670,7 +755,7 @@ def save_market_window(symbol, window_start, window_trades):
         )
 
         return False
-            
+
 
 def save_empty_market_window(symbol, window_start):
 
@@ -730,6 +815,8 @@ async def discover_markets(network):
 
     client = AsyncClient(network)
 
+    promoted_market_ids = load_promoted_market_ids()
+
     response = await client.fetch_chain_derivative_markets()
 
     candidates = []
@@ -752,8 +839,12 @@ async def discover_markets(network):
 
         symbol = ticker.split("/")[0]
 
-        # Crypto scanner only
-        if symbol not in CRYPTO_SYMBOLS:
+        # Existing approved crypto universe OR
+        # dynamically promoted Injective market.
+        if (
+            symbol not in CRYPTO_SYMBOLS
+            and market_id not in promoted_market_ids
+        ):
             continue
 
         mark_price_raw = item.get("markPrice", "0")
@@ -853,7 +944,23 @@ async def discover_markets(network):
 
         if match:
             selected.append(match)
+    # Add promoted markets before activity-ranked markets
+    for market in candidates:
 
+        if len(selected) >= MAX_MARKETS:
+            break
+
+        if market["market_id"] not in promoted_market_ids:
+            continue
+
+        already_selected = any(
+            existing["market_id"]
+            == market["market_id"]
+            for existing in selected
+        )
+
+        if not already_selected:
+            selected.append(market)
     # Fill remaining slots using activity ranking
     for market in candidates:
 
@@ -896,17 +1003,19 @@ async def discover_markets(network):
         start=1
     ):
 
-        core = (
-            "CORE"
-            if market["symbol"] in core_symbols
-            else "DYNAMIC"
-        )
+        if market["symbol"] in core_symbols:
+            source = "CORE"
 
+        elif market["market_id"] in promoted_market_ids:
+            source = "PROMOTED"
+
+        else:
+            source = "ACTIVITY"
         print(
             f"{number:>2}. "
             f"{market['symbol']:<8} "
             f"${market['mark_price']:>12,.4f} "
-            f"{core}"
+            f"{source}"
         )
 
     print()
@@ -1222,7 +1331,7 @@ def process_trade(trade):
 
     # Remove trades older than the rolling window
     clean_old_trades(symbol)
-    
+
 def clean_old_trades(symbol):
 
         cutoff = time.time() - WINDOW_SECONDS
@@ -1503,25 +1612,96 @@ async def main():
 
         client = ChainStreamClient(network)
 
+        promoted_ids_at_connect = (
+            load_promoted_market_ids()
+        )
+
+        listener_task = None
+        promotion_task = None
+
         try:
 
-            logger.info("Connecting to Injective stream...")
-            print("Connecting to Injective stream...")
-
-            await client.listen(
-                callback=callback,
-
-                derivative_trades_filter=chain_stream_pb.TradesFilter(
-                    market_ids=list(MARKETS.values())
-                ),
+            logger.info(
+                "Connecting to Injective stream..."
             )
 
-            # If the connection was healthy, reset backoff.
-            reconnect_delay = 5
+            print(
+                "Connecting to Injective stream..."
+            )
+
+            listener_task = asyncio.create_task(
+                client.listen(
+                    callback=callback,
+
+                    derivative_trades_filter=
+                    chain_stream_pb.TradesFilter(
+                        market_ids=list(
+                            MARKETS.values()
+                        )
+                    ),
+                )
+            )
+
+            promotion_task = asyncio.create_task(
+                wait_for_promotion_change(
+                    promoted_ids_at_connect
+                )
+            )
+
+            done, pending = await asyncio.wait(
+                {
+                    listener_task,
+                    promotion_task,
+                },
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+
+            # ----------------------------------
+            # PROMOTION SET CHANGED
+            # ----------------------------------
+
+            if promotion_task in done:
+
+                if listener_task is not None:
+                    listener_task.cancel()
+
+                    try:
+                        await listener_task
+
+                    except asyncio.CancelledError:
+                        pass
+
+                await client.close()
+
+                await discover_markets(network)
+
+                print(
+                    "Sentinel watchlist refreshed."
+                )
+
+                reconnect_delay = 5
+
+                continue
+
+            # ----------------------------------
+            # STREAM ENDED / FAILED
+            # ----------------------------------
+
+            if listener_task in done:
+
+                # Propagate any exception raised
+                # by the stream listener into the
+                # existing reconnect handler.
+                await listener_task
+
+                reconnect_delay = 5
 
         except asyncio.CancelledError:
 
-            logger.info("Injective stream task cancelled.")
+            logger.info(
+                "Injective stream task cancelled."
+            )
+
             raise
 
         except Exception as error:
@@ -1531,15 +1711,22 @@ async def main():
                 error
             )
 
-            print("\n⚠ Injective stream disconnected.")
-            print(f"Reason: {error}")
+            print(
+                "\n⚠ Injective stream disconnected."
+            )
+
+            print(
+                f"Reason: {error}"
+            )
 
             print(
                 f"Reconnecting in "
                 f"{reconnect_delay} seconds...\n"
             )
 
-            await asyncio.sleep(reconnect_delay)
+            await asyncio.sleep(
+                reconnect_delay
+            )
 
             reconnect_delay = min(
                 reconnect_delay * 2,
@@ -1547,6 +1734,33 @@ async def main():
             )
 
         finally:
+
+            for task in (
+                listener_task,
+                promotion_task,
+            ):
+
+                if (
+                    task is not None
+                    and not task.done()
+                ):
+                    task.cancel()
+
+            for task in (
+                listener_task,
+                promotion_task,
+            ):
+
+                if task is not None:
+
+                    try:
+                        await task
+
+                    except asyncio.CancelledError:
+                        pass
+
+                    except Exception:
+                        pass
 
             try:
                 await client.close()
