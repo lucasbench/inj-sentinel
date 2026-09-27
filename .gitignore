@@ -30,3 +30,6 @@ Thumbs.db
 *.db-shm
 
 sentinel_scanner.lock
+
+# Local backup files
+*_backup.py
