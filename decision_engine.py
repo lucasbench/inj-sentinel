@@ -6,6 +6,7 @@ from pathlib import Path
 DB_FILE = Path("sentinel_history.db")
 WINDOW_SECONDS = 300
 ACTIONABLE_SECONDS = 300
+MIN_ACTIVE_WINDOWS = 5
 
 PAPER_ACCOUNT_BALANCE = 100.00
 
@@ -21,6 +22,37 @@ def get_connection():
 
     return conn
 
+def get_live_readiness(symbol):
+
+    with get_connection() as conn:
+
+        row = conn.execute("""
+            SELECT
+                COUNT(*) AS active_windows
+
+            FROM market_windows
+
+            WHERE symbol = ?
+              AND trade_count > 0
+        """, (symbol,)).fetchone()
+
+    active_windows = (
+        row["active_windows"]
+        if row
+        else 0
+    )
+
+    return {
+        "ready":
+            active_windows
+            >= MIN_ACTIVE_WINDOWS,
+
+        "active_windows":
+            active_windows,
+
+        "required_windows":
+            MIN_ACTIVE_WINDOWS,
+    }
 
 def load_latest_qualified_signals(conn):
 
@@ -150,9 +182,31 @@ def make_trade_decision(signal):
     reference_price = signal["reference_price"]
     signal_age = get_signal_age(signal)
 
+    live_readiness = get_live_readiness(
+        symbol
+    )
+
     # ------------------------------------------
     # BASIC SAFETY / DATA VALIDATION
     # ------------------------------------------
+    if not live_readiness["ready"]:
+
+        return {
+            "alert_id": signal["id"],
+            "symbol": symbol,
+            "decision": "NO_TRADE",
+            "actionable": False,
+            "reason": (
+                "live market warm-up "
+                f"{live_readiness['active_windows']}/"
+                f"{live_readiness['required_windows']} "
+                "active windows"
+            ),
+            "live_active_windows":
+                live_readiness["active_windows"],
+        }
+
+
     if signal_age > ACTIONABLE_SECONDS:
 
         return {
