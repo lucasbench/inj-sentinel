@@ -43,6 +43,59 @@ MAX_MARKETS = 20
 
 DB_FILE = Path("sentinel_history.db")
 
+def save_live_watchlist(selected, core_symbols, promoted_market_ids):
+
+    now = int(time.time())
+
+    with sqlite3.connect(DB_FILE) as conn:
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS live_watchlist (
+                market_id TEXT PRIMARY KEY,
+                symbol TEXT NOT NULL,
+                ticker TEXT,
+                source TEXT NOT NULL,
+                mark_price REAL,
+                updated_at INTEGER NOT NULL
+            )
+        """)
+
+        conn.execute(
+            "DELETE FROM live_watchlist"
+        )
+
+        for market in selected:
+
+            if market["symbol"] in core_symbols:
+                source = "CORE"
+
+            elif market["market_id"] in promoted_market_ids:
+                source = "PROMOTED"
+
+            else:
+                source = "ACTIVITY"
+
+            conn.execute("""
+                INSERT INTO live_watchlist (
+                    market_id,
+                    symbol,
+                    ticker,
+                    source,
+                    mark_price,
+                    updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (
+                market["market_id"],
+                market["symbol"],
+                market["ticker"],
+                source,
+                market["mark_price"],
+                now,
+            ))
+
+        conn.commit()
+
 def load_promoted_market_ids():
 
     if not DB_FILE.exists():
@@ -986,6 +1039,12 @@ async def discover_markets(network):
         for symbol, market_id in MARKETS.items()
     }
 
+    save_live_watchlist(
+        selected,
+        core_symbols,
+        promoted_market_ids
+    )
+
     print(
         f"Eligible crypto perpetuals: "
         f"{len(candidates)}"
@@ -1019,7 +1078,11 @@ async def discover_markets(network):
         )
 
     print()
-
+    save_live_watchlist(
+        selected,
+        core_symbols,
+        promoted_market_ids,
+    )
 
 #Process DB window
 

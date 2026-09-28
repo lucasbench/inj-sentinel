@@ -525,14 +525,11 @@ PAGE = """
     </div>
 
 
-    <h2>Latest Market Windows</h2>
+    <h2>Live Sentinel Watchlist</h2>
 
-    <h2>Live Qualified Alerts</h2>
-
-    <div id="live-alerts">
-        <div class="card empty">
-            No qualified alerts detected.
-        </div>
+    <div class="watchlist-description">
+        Current markets monitored by Sentinel.
+        Promoted markets are added automatically by the Universe Radar.
     </div>
 
     <table>
@@ -540,7 +537,8 @@ PAGE = """
         <thead>
             <tr>
                 <th>Symbol</th>
-                <th>Quality</th>
+                <th>Source</th>
+                <th>Status</th>
                 <th>Price</th>
                 <th>Trades</th>
                 <th>Buy %</th>
@@ -549,64 +547,7 @@ PAGE = """
             </tr>
         </thead>
 
-        <tbody>
-
-        {% for market in markets %}
-
-            <tr id="market-{{ market.symbol }}">
-
-                <td>
-                    <strong>{{ market.symbol }}</strong>
-                </td>
-                <td class="market-quality">
-                    <span class="quality-badge quality-{{ market.market_quality|lower }}">
-                        {{ market.market_quality }}
-                    </span>
-                </td>
-
-                <td class="market-price">
-                    {% if market.close_price is not none %}
-                        ${{ "%.6f"|format(market.close_price) }}
-                    {% else %}
-                        -
-                    {% endif %}
-                </td>
-
-                <td class="market-trades">
-                    {{ market.trade_count }}
-                </td>
-
-                <td class="market-buy">
-                    {% if market.buy_pct is not none %}
-                        {{ "%.1f"|format(market.buy_pct) }}%
-                    {% else %}
-                        -
-                    {% endif %}
-                </td>
-
-                <td class="market-move">
-                    {% if market.price_change_pct is not none %}
-                        {{ "%+.3f"|format(
-                            market.price_change_pct
-                        ) }}%
-                    {% else %}
-                        -
-                    {% endif %}
-                </td>
-
-                <td class="market-range">
-                    {% if market.price_range_pct is not none %}
-                        {{ "%.3f"|format(
-                            market.price_range_pct
-                        ) }}%
-                    {% else %}
-                        -
-                    {% endif %}
-                </td>
-
-            </tr>
-
-        {% endfor %}
+        <tbody id="live-market-body">
 
         </tbody>
 
@@ -1015,95 +956,137 @@ PAGE = """
                 // LIVE MARKET TABLE
                 // ==========================================
 
-                for (const market of data.markets || []) {
+                const marketBody =
+                    document.getElementById(
+                        "live-market-body"
+                    );
 
-                    const row =
-                        document.getElementById(
-                            "market-" + market.symbol
-                        );
+                if (marketBody) {
 
-                    if (!row) {
-                        continue;
-                    }
+                    const markets = data.markets || [];
 
-                    const priceCell =
-                        row.querySelector(
-                            ".market-price"
-                        );
+                    if (markets.length === 0) {
 
-                    const tradesCell =
-                        row.querySelector(
-                            ".market-trades"
-                        );
+                        marketBody.innerHTML = `
+                            <tr>
+                                <td colspan="8">
+                                    No live markets available.
+                                </td>
+                            </tr>
+                        `;
 
-                    const buyCell =
-                        row.querySelector(
-                            ".market-buy"
-                        );
+                    } else {
 
-                    const moveCell =
-                        row.querySelector(
-                            ".market-move"
-                        );
+                        marketBody.innerHTML = markets.map(
+                            market => {
 
-                    const rangeCell =
-                        row.querySelector(
-                            ".market-range"
-                        );
+                                const price =
+                                    market.price !== null
+                                    && market.price !== undefined
+                                        ? "$" + Number(
+                                            market.price
+                                        ).toFixed(6)
+                                        : "-";
 
+                                const trades =
+                                    market.trades ?? 0;
 
-                    if (priceCell) {
-                        priceCell.textContent =
-                            market.price !== null
-                                ? "$" +
-                                Number(
-                                    market.price
-                                ).toFixed(6)
-                                : "-";
-                    }
+                                const buyPct =
+                                    market.buy_pct !== null
+                                    && market.buy_pct !== undefined
+                                        ? Number(
+                                            market.buy_pct
+                                        ).toFixed(1) + "%"
+                                        : "-";
 
-                    if (tradesCell) {
-                        tradesCell.textContent =
-                            market.trades ?? 0;
-                    }
+                                const move =
+                                    market.price_change_pct !== null
+                                    && market.price_change_pct !== undefined
+                                        ? (
+                                            Number(
+                                                market.price_change_pct
+                                            ) >= 0
+                                                ? "+"
+                                                : ""
+                                        )
+                                        + Number(
+                                            market.price_change_pct
+                                        ).toFixed(3)
+                                        + "%"
+                                        : "-";
 
-                    if (buyCell) {
-                        buyCell.textContent =
-                            market.buy_pct !== null
-                                ? Number(
-                                    market.buy_pct
-                                ).toFixed(1) + "%"
-                                : "-";
-                    }
+                                const range =
+                                    market.range_pct !== null
+                                    && market.range_pct !== undefined
+                                        ? Number(
+                                            market.range_pct
+                                        ).toFixed(3) + "%"
+                                        : "-";
 
-                    if (moveCell) {
+                                const source =
+                                    market.source || "UNKNOWN";
 
-                        if (
-                            market.price_change_pct
-                            !== null
-                        ) {
-                            const move =
-                                Number(
-                                    market.price_change_pct
-                                );
+                                const readiness =
+                                    market.readiness || "UNKNOWN";
 
-                            moveCell.textContent =
-                                (move >= 0 ? "+" : "") +
-                                move.toFixed(3) +
-                                "%";
+                                const sourceClass =
+                                    source === "CORE"
+                                        ? "source-core"
+                                        : source === "PROMOTED"
+                                            ? "source-promoted"
+                                            : "source-activity";
 
-                        } else {
-                            moveCell.textContent = "-";
-                        }
-                    }
+                                const readinessClass =
+                                    readiness === "LIVE READY"
+                                        ? "readiness-ready"
+                                        : readiness.startsWith("WARMING")
+                                            ? "readiness-warming"
+                                            : "readiness-unknown";
+                                return `
+                                    <tr id="market-${market.symbol}">
 
-                    if (rangeCell) {
-                        rangeCell.textContent =
-                            market.range_pct !== null
-                                ? Number(
-                                    market.range_pct
-                                ).toFixed(3) + "%"
-                                : "-";
+                                        <td>
+                                            <strong>
+                                                ${market.symbol}
+                                            </strong>
+                                        </td>
+
+                                        <td>
+                                            <span class="watchlist-badge ${sourceClass}">
+                                                ${source}
+                                            </span>
+                                        </td>
+
+                                        <td>
+                                            <span class="watchlist-badge ${readinessClass}">
+                                                ${readiness}
+                                            </span>
+                                        </td>
+
+                                        <td class="market-price">
+                                            ${price}
+                                        </td>
+
+                                        <td class="market-trades">
+                                            ${trades}
+                                        </td>
+
+                                        <td class="market-buy">
+                                            ${buyPct}
+                                        </td>
+
+                                        <td class="market-move">
+                                            ${move}
+                                        </td>
+
+                                        <td class="market-range">
+                                            ${range}
+                                        </td>
+
+                                    </tr>
+                                `;
+                            }
+                        ).join("");
                     }
                 }
 
@@ -1569,41 +1552,40 @@ def evaluate_journal_outcome(
 def get_signal_journal(conn, limit=50):
 
     rows = conn.execute("""
-        SELECT
-            p.id,
-            p.symbol,
-            p.detected_at,
-            p.window_start,
-            p.reference_price,
-            p.anomaly_score,
-            p.trade_ratio,
-            p.notional_ratio,
-            p.range_ratio,
-            p.buy_pct,
-            p.price_change_pct,
-            p.direction,
-            p.direction_score,
-            p.direction_reasons,
+    SELECT
+        p.id,
+        p.symbol,
+        p.detected_at,
+        p.window_start,
+        p.reference_price,
+        p.anomaly_score,
+        p.trade_ratio,
+        p.notional_ratio,
+        p.range_ratio,
+        p.buy_pct,
+        p.price_change_pct,
+        p.direction,
+        p.direction_score,
+        p.direction_reasons,
 
-            p.return_5m,
-            p.return_15m,
-            p.return_30m,
-            p.return_60m,
+        p.return_5m,
+        p.return_15m,
+        p.return_30m,
+        p.return_60m,
 
-            a.confidence,
-            a.status AS alert_status
+        a.confidence,
+        a.status AS alert_status
 
-        FROM paper_events p
+    FROM paper_events p
 
-        LEFT JOIN alerts a
-            ON a.symbol = p.symbol
-            AND a.window_start = p.window_start
+    LEFT JOIN alerts a
+        ON a.symbol = p.symbol
+        AND a.window_start = p.window_start
 
-        ORDER BY p.detected_at DESC
+    ORDER BY p.detected_at DESC
 
-        LIMIT ?
-    """, (limit,)).fetchall()
-
+    LIMIT ?
+""", (limit,)).fetchall()
     journal = []
 
     for row in rows:
@@ -1686,22 +1668,53 @@ def get_dashboard_data():
     with get_connection() as conn:
 
         market_rows = conn.execute("""
-        SELECT
-            symbol,
-            close_price,
-            trade_count,
-            buy_pct,
-            price_change_pct,
-            price_range_pct,
-            window_start
-        FROM market_windows mw
-        WHERE window_start = (
-            SELECT MAX(mw2.window_start)
-            FROM market_windows mw2
-            WHERE mw2.symbol = mw.symbol
-        )
-        ORDER BY symbol
-    """).fetchall()
+            SELECT
+                lw.symbol,
+                lw.source,
+                lw.mark_price,
+                lw.updated_at,
+
+                mw.close_price,
+                mw.trade_count,
+                mw.buy_pct,
+                mw.price_change_pct,
+                mw.price_range_pct,
+                mw.window_start,
+
+                COALESCE(
+                    aw.active_windows,
+                    0
+                ) AS active_windows
+
+            FROM live_watchlist lw
+
+            LEFT JOIN market_windows mw
+                ON mw.id = (
+                    SELECT mw2.id
+                    FROM market_windows mw2
+                    WHERE mw2.symbol = lw.symbol
+                    ORDER BY mw2.window_start DESC
+                    LIMIT 1
+                )
+
+            LEFT JOIN (
+                SELECT
+                    symbol,
+                    COUNT(*) AS active_windows
+                FROM market_windows
+                WHERE trade_count > 0
+                GROUP BY symbol
+            ) aw
+                ON aw.symbol = lw.symbol
+
+            ORDER BY
+                CASE lw.source
+                    WHEN 'CORE' THEN 1
+                    WHEN 'PROMOTED' THEN 2
+                    ELSE 3
+                END,
+                lw.symbol
+        """).fetchall()
 
     markets = []
 
@@ -1712,14 +1725,50 @@ def get_dashboard_data():
             row["symbol"]
         )
 
+        active_windows = (
+            row["active_windows"] or 0
+        )
+
         markets.append({
             "symbol": row["symbol"],
-            "close_price": row["close_price"],
-            "trade_count": row["trade_count"],
+            "source": row["source"],
+
+            "price": (
+                row["close_price"]
+                if row["close_price"] is not None
+                else row["mark_price"]
+            ),
+
+            "mark_price": row["mark_price"],
+
+            "trades": (
+                row["trade_count"]
+                if row["trade_count"] is not None
+                else 0
+            ),
+
             "buy_pct": row["buy_pct"],
-            "price_change_pct": row["price_change_pct"],
-            "price_range_pct": row["price_range_pct"],
-            "window_start": row["window_start"],
+            "price_change_pct":
+                row["price_change_pct"],
+            "range_pct":
+                row["price_range_pct"],
+            "window_start":
+                row["window_start"],
+
+            "active_windows":
+                active_windows,
+
+            "required_windows": 5,
+
+            "live_ready":
+                active_windows >= 5,
+
+            "readiness": (
+                "LIVE READY"
+                if active_windows >= 5
+                else
+                f"WARMING {active_windows}/5"
+            ),
 
             "market_quality": (
                 analysis["market_quality"]
@@ -1789,16 +1838,52 @@ def api_status():
             conn.row_factory = sqlite3.Row
 
             rows = conn.execute("""
-                SELECT mw.*
-                FROM market_windows mw
-                INNER JOIN (
-                    SELECT symbol, MAX(window_start) AS latest_window
+                SELECT
+                    lw.symbol,
+                    lw.source,
+                    lw.mark_price,
+                    lw.updated_at,
+
+                    mw.close_price,
+                    mw.trade_count,
+                    mw.buy_pct,
+                    mw.price_change_pct,
+                    mw.price_range_pct,
+                    mw.window_start,
+
+                    COALESCE(
+                        aw.active_windows,
+                        0
+                    ) AS active_windows
+
+                FROM live_watchlist lw
+
+                LEFT JOIN market_windows mw
+                    ON mw.id = (
+                        SELECT mw2.id
+                        FROM market_windows mw2
+                        WHERE mw2.symbol = lw.symbol
+                        ORDER BY mw2.window_start DESC
+                        LIMIT 1
+                    )
+
+                LEFT JOIN (
+                    SELECT
+                        symbol,
+                        COUNT(*) AS active_windows
                     FROM market_windows
+                    WHERE trade_count > 0
                     GROUP BY symbol
-                ) latest
-                    ON mw.symbol = latest.symbol
-                    AND mw.window_start = latest.latest_window
-                ORDER BY mw.symbol
+                ) aw
+                    ON aw.symbol = lw.symbol
+
+                ORDER BY
+                    CASE lw.source
+                        WHEN 'CORE' THEN 1
+                        WHEN 'PROMOTED' THEN 2
+                        ELSE 3
+                    END,
+                    lw.symbol
             """).fetchall()
 
             markets = []
@@ -1810,14 +1895,53 @@ def api_status():
                     row["symbol"]
                 )
 
+                active_windows = (
+                    row["active_windows"] or 0
+                )
+
                 markets.append({
                     "symbol": row["symbol"],
-                    "price": row["close_price"],
-                    "trades": row["trade_count"],
+                    "source": row["source"],
+
+                    "price": (
+                        row["close_price"]
+                        if row["close_price"] is not None
+                        else row["mark_price"]
+                    ),
+
+                    "mark_price": row["mark_price"],
+
+                    "trades": (
+                        row["trade_count"]
+                        if row["trade_count"] is not None
+                        else 0
+                    ),
+
                     "buy_pct": row["buy_pct"],
-                    "price_change_pct": row["price_change_pct"],
-                    "range_pct": row["price_range_pct"],
-                    "window_start": row["window_start"],
+
+                    "price_change_pct":
+                        row["price_change_pct"],
+
+                    "range_pct":
+                        row["price_range_pct"],
+
+                    "window_start":
+                        row["window_start"],
+
+                    "active_windows":
+                        active_windows,
+
+                    "required_windows": 5,
+
+                    "live_ready":
+                        active_windows >= 5,
+
+                    "readiness": (
+                        "LIVE READY"
+                        if active_windows >= 5
+                        else
+                        f"WARMING {active_windows}/5"
+                    ),
 
                     "market_quality": (
                         analysis["market_quality"]
