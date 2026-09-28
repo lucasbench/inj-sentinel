@@ -128,7 +128,38 @@ def open_paper_trade(
                 "trade_id": existing["id"],
                 "status": existing["status"],
             }
+                # ------------------------------------------
+        # ONE OPEN POSITION PER SYMBOL
+        # ------------------------------------------
 
+        open_position = conn.execute("""
+            SELECT
+                id,
+                direction,
+                opened_at,
+                entry_price,
+                stop_price,
+                target_price
+            FROM paper_trades
+            WHERE symbol = ?
+              AND status = 'OPEN'
+            ORDER BY opened_at DESC
+            LIMIT 1
+        """, (
+            symbol,
+        )).fetchone()
+
+        if open_position:
+
+            return {
+                "opened": False,
+                "reason": "position already open for symbol",
+                "trade_id": open_position["id"],
+                "status": "OPEN",
+                "direction": open_position["direction"],
+            }
+
+        
         try:
 
             cursor = conn.execute("""
