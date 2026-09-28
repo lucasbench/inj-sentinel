@@ -2,6 +2,7 @@ import sqlite3
 import time
 from alert_engine import directional_return, evaluate_outcome
 from anomaly_engine import analyze_symbol
+from decision_engine import generate_trade_decisions
 
 from pathlib import Path
 
@@ -155,6 +156,63 @@ PAGE = """
             font-weight: 700;
         }
 
+        /* ==========================================
+           LIVE SENTINEL WATCHLIST
+           ========================================== */
+
+        .watchlist-description {
+            color: #8b949e;
+            font-size: 14px;
+            margin-top: -8px;
+            margin-bottom: 18px;
+        }
+
+        .watchlist-badge {
+            display: inline-block;
+            padding: 4px 9px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            white-space: nowrap;
+        }
+
+        .source-core {
+            background: rgba(88, 166, 255, 0.15);
+            color: #58a6ff;
+            border: 1px solid rgba(88, 166, 255, 0.35);
+        }
+
+        .source-promoted {
+            background: rgba(188, 140, 255, 0.15);
+            color: #bc8cff;
+            border: 1px solid rgba(188, 140, 255, 0.35);
+        }
+
+        .source-activity {
+            background: rgba(139, 148, 158, 0.15);
+            color: #8b949e;
+            border: 1px solid rgba(139, 148, 158, 0.35);
+        }
+
+        .readiness-ready {
+            background: rgba(63, 185, 80, 0.15);
+            color: #3fb950;
+            border: 1px solid rgba(63, 185, 80, 0.35);
+        }
+
+        .readiness-warming {
+            background: rgba(210, 153, 34, 0.15);
+            color: #d29922;
+            border: 1px solid rgba(210, 153, 34, 0.35);
+        }
+
+        .readiness-unknown {
+            background: rgba(139, 148, 158, 0.15);
+            color: #8b949e;
+            border: 1px solid rgba(139, 148, 158, 0.35);
+        }
+
         .performance-stat-card {
             background: #151b21;
             border: 1px solid #303842;
@@ -167,6 +225,7 @@ PAGE = """
             font-weight: 700;
             margin-top: 10px;
         }
+
 
         .performance-stat-detail {
             margin-top: 8px;
@@ -313,6 +372,189 @@ PAGE = """
             font-weight: bold;
         }
 
+                /* ==========================================
+        SENTINEL TRADE DESK
+        ========================================== */
+
+        .trade-desk {
+            margin-top: 28px;
+            margin-bottom: 28px;
+            padding: 24px;
+            background: #111820;
+            border: 1px solid #303842;
+            border-radius: 12px;
+        }
+
+        .trade-desk-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+            padding-bottom: 18px;
+            margin-bottom: 22px;
+            border-bottom: 1px solid #303842;
+        }
+
+        .trade-desk-label {
+            font-size: 13px;
+            font-weight: bold;
+            letter-spacing: 1.5px;
+            color: #8fa8c2;
+        }
+
+        .trade-desk-scanner {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #8b949e;
+        }
+
+        .trade-desk-count {
+            padding: 8px 12px;
+            border: 1px solid #303842;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .trade-desk-empty {
+            padding: 34px 20px;
+            text-align: center;
+        }
+
+        .trade-desk-empty-title {
+            font-size: 26px;
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+
+        .trade-desk-empty-detail {
+            margin-top: 10px;
+            color: #8b949e;
+            font-size: 14px;
+        }
+
+        .trade-opportunity {
+            padding: 18px;
+            margin-top: 14px;
+            border: 1px solid #303842;
+            border-radius: 10px;
+            background: #0b0f14;
+        }
+
+        .trade-opportunity-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 18px;
+        }
+
+        .trade-symbol {
+            font-size: 26px;
+            font-weight: bold;
+        }
+
+        .trade-direction {
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .trade-direction.long {
+            color: #3fb950;
+        }
+
+        .trade-direction.short {
+            color: #f85149;
+        }
+
+        .trade-metrics {
+            display: grid;
+            grid-template-columns:
+                repeat(4, minmax(120px, 1fr));
+            gap: 14px;
+        }
+
+        .trade-metric {
+            padding: 14px;
+            background: #111820;
+            border-radius: 8px;
+        }
+
+        .trade-metric-label {
+            font-size: 11px;
+            color: #8fa8c2;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+        }
+
+        .trade-metric-value {
+            margin-top: 6px;
+            font-size: 17px;
+            font-weight: bold;
+        }
+
+        .trade-meta {
+            margin-top: 16px;
+            font-size: 12px;
+            color: #8b949e;
+        }
+        .trade-secondary-metrics {
+            display: grid;
+            grid-template-columns:
+                repeat(3, minmax(120px, 1fr));
+            gap: 14px;
+            margin-top: 14px;
+        }
+
+        .trade-checks {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        .trade-check {
+            padding: 6px 10px;
+            border: 1px solid #303842;
+            border-radius: 999px;
+            background: #111820;
+            color: #8fa8c2;
+            font-size: 11px;
+        }
+
+        .trade-check::before {
+            content: "✓ ";
+            color: #3fb950;
+            font-weight: bold;
+        }
+
+        .trade-age-fresh {
+            color: #3fb950;
+        }
+
+        .trade-age-aging {
+            color: #d29922;
+        }
+
+        .trade-age-expiring {
+            color: #f85149;
+        }
+        @media (max-width: 800px) {
+
+            .trade-metrics {
+                grid-template-columns:
+                    repeat(2, minmax(120px, 1fr));
+            }
+
+            .trade-desk-header {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+            .trade-secondary-metrics {
+                grid-template-columns:
+                    repeat(2, minmax(120px, 1fr));
+            }
+        }
+
         .healthy {
             color: #3fb950;
         }
@@ -360,78 +602,156 @@ PAGE = """
 
 <div class="container">
 
-    <h1>SENTINEL</h1>
+ <h1>SENTINEL</h1>
 
-    <div class="subtitle">
-        Market Intelligence & Paper Signal Engine
-    </div>
+<div class="subtitle">
+    Market Intelligence & Paper Signal Engine
+</div>
 
-    <div class="cards">
 
-        <div class="card">
-            <div class="card-label">
-                Database
+<!-- ==========================================
+     SENTINEL TRADE DESK
+     ========================================== -->
+
+        <div class="trade-desk">
+
+            <div class="trade-desk-header">
+
+                <div>
+                    <div class="trade-desk-label">
+                        SENTINEL TRADE DESK
+                    </div>
+
+                    <div
+                        class="trade-desk-scanner"
+                        id="trade-desk-scanner"
+                    >
+                        Scanner status: checking...
+                    </div>
+                </div>
+
+                <div
+                    class="trade-desk-count"
+                    id="trade-actionable-count"
+                >
+                    0 ACTIONABLE
+                </div>
+
             </div>
+
+
+            <div id="trade-desk-content">
+
+                <div class="trade-desk-empty">
+
+                    <div class="trade-desk-empty-title">
+                        NO ACTIONABLE TRADES
+                    </div>
+
+                    <div class="trade-desk-empty-detail">
+                        Sentinel is monitoring the live watchlist
+                        for a qualified LONG or SHORT opportunity.
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- ==========================================
+            SYSTEM STATUS
+            ========================================== -->
+
+        <div class="cards">
 
             <div class="card">
-        <div class="card-label">
-            Scanner
+
+                <div class="card-label">
+                    Scanner
+                </div>
+
+                <div
+                    class="card-value healthy"
+                    id="scanner-status"
+                >
+                    CHECKING
+                </div>
+
+                <div
+                    class="scanner-detail"
+                    id="scanner-detail"
+                >
+                    Waiting for heartbeat...
+                </div>
+
+            </div>
+
+
+            <div class="card">
+
+                <div class="card-label">
+                    Database
+                </div>
+
+                <div class="card-value healthy">
+                    ONLINE
+                </div>
+
+            </div>
+
+
+            <div class="card">
+
+                <div class="card-label">
+                    Live Watchlist
+                </div>
+
+                <div
+                    class="card-value"
+                    id="market-count"
+                >
+                    {{ market_count }}
+                </div>
+
+            </div>
+
+
+            <div class="card">
+
+                <div class="card-label">
+                    Paper Events
+                </div>
+
+                <div
+                    class="card-value"
+                    id="paper-event-count"
+                >
+                    {{ paper_count }}
+                </div>
+
+            </div>
+
+
+            <div class="card">
+
+                <div class="card-label">
+                    Qualified Alerts
+                </div>
+
+                <div
+                    class="card-value"
+                    id="qualified-alert-count"
+                >
+                    {{ alert_count }}
+                </div>
+
+            </div>
+
         </div>
 
-        <div
-            class="card-value healthy"
-            id="scanner-status"
-        >
-            CHECKING
-        </div>
 
-        <div
-            class="scanner-detail"
-            id="scanner-detail"
-            >
-                Waiting for heartbeat...
-            </div>
-        </div>
-
-            <div class="card-value healthy">
-                ONLINE
-            </div>
-        </div>
-
-
-        <div class="card">
-            <div class="card-label">
-                Markets With Data
-            </div>
-
-            <div class="card-value" id="market-count">
-                {{ market_count }}
-            </div>
-        </div>
-
-
-        <div class="card">
-            <div class="card-label">
-                Paper Events
-            </div>
-
-            <div class="card-value" id="paper-event-count">
-                {{ paper_count }}
-            </div>
-        </div>
-
-
-        <div class="card">
-            <div class="card-label">
-                Qualified Alerts
-            </div>
-
-            <div class="card-value" id="qualified-alert-count">
-                {{ alert_count }}
-            </div>
-        </div>
-
-    </div>
 
     <h2>Signal Performance</h2>
     <h2>Signal Journal</h2>
@@ -745,6 +1065,315 @@ PAGE = """
                     qualifiedAlertCount.textContent =
                         data.qualified_alerts;
                 }
+
+                
+                // ==========================================
+                // SENTINEL TRADE DESK
+                // ==========================================
+
+                const tradeDeskContent =
+                    document.getElementById(
+                        "trade-desk-content"
+                    );
+
+                const tradeActionableCount =
+                    document.getElementById(
+                        "trade-actionable-count"
+                    );
+
+                const tradeDeskScanner =
+                    document.getElementById(
+                        "trade-desk-scanner"
+                    );
+
+                const tradeDecisions =
+                    data.trade_decisions || {};
+
+                const actionableTrades =
+                    tradeDecisions.actionable || [];
+
+
+                if (tradeActionableCount) {
+
+                    tradeActionableCount.textContent =
+                        `${actionableTrades.length} ACTIONABLE`;
+                }
+
+
+                if (tradeDeskScanner) {
+
+                    const status =
+                        data.scanner?.status || "UNKNOWN";
+
+                    tradeDeskScanner.textContent =
+                        `Scanner status: ${status}`;
+                }
+
+
+                const formatTradePrice = value => {
+
+                    if (
+                        value === null ||
+                        value === undefined
+                    ) {
+                        return "-";
+                    }
+
+                    const number = Number(value);
+
+                    if (!Number.isFinite(number)) {
+                        return "-";
+                    }
+
+                    if (number >= 1000) {
+                        return "$" + number.toFixed(2);
+                    }
+
+                    if (number >= 1) {
+                        return "$" + number.toFixed(4);
+                    }
+
+                    return "$" + number.toFixed(6);
+                };
+
+
+                if (tradeDeskContent) {
+
+                    if (actionableTrades.length === 0) {
+
+                        tradeDeskContent.innerHTML = `
+                            <div class="trade-desk-empty">
+
+                                <div class="trade-desk-empty-title">
+                                    NO ACTIONABLE TRADES
+                                </div>
+
+                                <div class="trade-desk-empty-detail">
+                                    Sentinel is monitoring the live
+                                    watchlist for a qualified LONG
+                                    or SHORT opportunity.
+                                </div>
+
+                            </div>
+                        `;
+
+                    } else {
+
+                        tradeDeskContent.innerHTML =
+                            actionableTrades.map(trade => {
+
+                                const direction =
+                                    trade.decision || "UNKNOWN";
+
+                                const directionClass =
+                                    direction === "LONG"
+                                        ? "long"
+                                        : "short";
+
+                                const confidence =
+                                    trade.confidence || "N/A";
+
+                                const anomaly =
+                                    trade.anomaly_score ?? "-";
+
+                                const signalAge =
+                                    trade.signal_age || 0;
+
+                                const quantity =
+                                    Number(
+                                        trade.quantity || 0
+                                    );
+
+                                const positionNotional =
+                                    Number(
+                                        trade.position_notional || 0
+                                    );
+
+                                const riskAmount =
+                                    Number(
+                                        trade.risk_amount || 0
+                                    );
+
+                                const riskPct =
+                                    Number(
+                                        trade.risk_pct || 0
+                                    );
+
+                                const riskReward =
+                                    Number(
+                                        trade.risk_reward_ratio || 0
+                                    );
+
+                                const reasons =
+                                    Array.isArray(trade.reasons)
+                                        ? trade.reasons
+                                        : [];
+
+                                let ageClass =
+                                    "trade-age-fresh";
+
+                                if (signalAge >= 240) {
+                                    ageClass =
+                                        "trade-age-expiring";
+                                } else if (signalAge >= 150) {
+                                    ageClass =
+                                        "trade-age-aging";
+                                }
+
+                                return `
+                                    <div class="trade-opportunity">
+
+                                        <div class="trade-opportunity-header">
+
+                                            <div class="trade-symbol">
+                                                ${trade.symbol}
+                                            </div>
+
+                                            <div class="trade-direction ${directionClass}">
+                                                ${direction}
+                                            </div>
+
+                                        </div>
+
+
+                                        <div class="trade-metrics">
+
+                                            <div class="trade-metric">
+                                                <div class="trade-metric-label">
+                                                    Entry
+                                                </div>
+
+                                                <div class="trade-metric-value">
+                                                    ${formatTradePrice(
+                                                        trade.entry_price
+                                                    )}
+                                                </div>
+                                            </div>
+
+
+                                            <div class="trade-metric">
+                                                <div class="trade-metric-label">
+                                                    Stop
+                                                </div>
+
+                                                <div class="trade-metric-value">
+                                                    ${formatTradePrice(
+                                                        trade.stop_price
+                                                    )}
+                                                </div>
+                                            </div>
+
+
+                                            <div class="trade-metric">
+                                                <div class="trade-metric-label">
+                                                    Target
+                                                </div>
+
+                                                <div class="trade-metric-value">
+                                                    ${formatTradePrice(
+                                                        trade.target_price
+                                                    )}
+                                                </div>
+                                            </div>
+
+
+                                            <div class="trade-metric">
+                                                <div class="trade-metric-label">
+                                                    Position
+                                                </div>
+
+                                                <div class="trade-metric-value">
+                                                    $${positionNotional.toFixed(2)}
+                                                </div>
+                                            </div>
+
+                                        </div>
+
+
+                                        <div class="trade-secondary-metrics">
+
+                                            <div class="trade-metric">
+                                                <div class="trade-metric-label">
+                                                    Quantity
+                                                </div>
+
+                                                <div class="trade-metric-value">
+                                                    ${quantity.toFixed(4)}
+                                                    ${trade.symbol}
+                                                </div>
+                                            </div>
+
+
+                                            <div class="trade-metric">
+                                                <div class="trade-metric-label">
+                                                    Paper Risk
+                                                </div>
+
+                                                <div class="trade-metric-value">
+                                                    $${riskAmount.toFixed(2)}
+                                                    / ${riskPct.toFixed(1)}%
+                                                </div>
+                                            </div>
+
+
+                                            <div class="trade-metric">
+                                                <div class="trade-metric-label">
+                                                    Risk / Reward
+                                                </div>
+
+                                                <div class="trade-metric-value">
+                                                    1 : ${riskReward.toFixed(1)}
+                                                </div>
+                                            </div>
+
+                                        </div>
+
+
+                                        <div class="trade-meta">
+
+                                            Confidence:
+                                            <strong>
+                                                ${confidence}
+                                            </strong>
+
+                                            &nbsp;&nbsp;|&nbsp;&nbsp;
+
+                                            Anomaly:
+                                            <strong>
+                                                ${anomaly}/100
+                                            </strong>
+
+                                            &nbsp;&nbsp;|&nbsp;&nbsp;
+
+                                            Signal age:
+                                            <strong class="${ageClass}">
+                                                ${signalAge}s
+                                            </strong>
+
+                                        </div>
+
+
+                                        <div class="trade-checks">
+
+                                            ${reasons.map(
+                                                reason => `
+                                                    <span class="trade-check">
+                                                        ${reason}
+                                                    </span>
+                                                `
+                                            ).join("")}
+
+                                        </div>
+
+                                        </div>
+                                `;
+                
+
+                            }).join("");
+                    }
+                }
+
+
 
                 // ==========================================
                 // SIGNAL JOURNAL
@@ -1829,6 +2458,91 @@ def get_dashboard_data():
     }
 
 
+def get_current_trade_decisions():
+
+    decisions = generate_trade_decisions()
+
+    actionable = []
+
+    no_trade = []
+
+    for decision in decisions:
+
+        if (
+            decision.get("actionable") is True
+            and decision.get("decision")
+            in ("LONG", "SHORT")
+        ):
+
+            proposal = decision.get(
+                "proposal"
+            ) or {}
+
+            actionable.append({
+                "symbol":
+                    decision.get("symbol"),
+
+                "decision":
+                    decision.get("decision"),
+
+                "confidence":
+                    decision.get("confidence"),
+
+                "anomaly_score":
+                    decision.get("anomaly_score"),
+
+                "signal_age":
+                    decision.get("signal_age"),
+
+                "reference_price":
+                    decision.get("reference_price"),
+
+                "entry_price":
+                    proposal.get("entry_price"),
+
+                "stop_price":
+                    proposal.get("stop_price"),
+
+                "target_price":
+                    proposal.get("target_price"),
+
+                "quantity":
+                    proposal.get("quantity"),
+
+                "position_notional":
+                    proposal.get("position_notional"),
+
+                "risk_amount":
+                    proposal.get("risk_amount"),
+
+                "risk_pct":
+                    proposal.get("risk_pct"),
+
+                "risk_reward_ratio":
+                    proposal.get("risk_reward_ratio"),
+
+                "reasons":
+                    decision.get("reasons", []),
+            })
+        else:
+
+            no_trade.append({
+                "symbol":
+                    decision.get("symbol"),
+
+                "reason":
+                    decision.get(
+                        "reason",
+                        "not actionable"
+                    ),
+            })
+
+    return {
+        "actionable": actionable,
+        "actionable_count": len(actionable),
+        "no_trade_count": len(no_trade),
+    }
+
 @app.route("/api/status")
 
 def api_status():
@@ -2118,9 +2832,28 @@ def api_status():
                 alert["return_60m"]
             )
         })
+
+        try:
+            trade_decisions = (
+                get_current_trade_decisions()
+            )
+
+        except Exception as error:
+
+            app.logger.exception(
+                "Trade decision read failed"
+            )
+
+            trade_decisions = {
+                "actionable": [],
+                "actionable_count": 0,
+                "no_trade_count": 0,
+                "error": str(error),
+            }
             
     return jsonify({
         "ok": True,
+        "trade_decisions": trade_decisions,
         "alerts": alert_data,
         "market_count": len(markets),
         "paper_events": paper_events,

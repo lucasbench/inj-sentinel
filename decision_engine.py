@@ -56,6 +56,14 @@ def get_live_readiness(symbol):
 
 def load_latest_qualified_signals(conn):
 
+    now = int(time.time())
+
+    oldest_actionable_window = (
+        now
+        - WINDOW_SECONDS
+        - ACTIONABLE_SECONDS
+    )
+
     return conn.execute("""
         SELECT
             a.id,
@@ -76,9 +84,12 @@ def load_latest_qualified_signals(conn):
         FROM alerts a
 
         WHERE a.status = 'PAPER'
+          AND a.window_start >= ?
 
         ORDER BY a.window_start DESC
-    """).fetchall()
+    """, (
+        oldest_actionable_window,
+    )).fetchall()
 
 def get_signal_age(signal):
 
