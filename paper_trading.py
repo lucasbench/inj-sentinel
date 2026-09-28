@@ -128,7 +128,7 @@ def open_paper_trade(
                 "trade_id": existing["id"],
                 "status": existing["status"],
             }
-                # ------------------------------------------
+        # ------------------------------------------
         # ONE OPEN POSITION PER SYMBOL
         # ------------------------------------------
 

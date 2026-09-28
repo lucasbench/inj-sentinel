@@ -8,11 +8,18 @@ WINDOW_SECONDS = 300
 ACTIONABLE_SECONDS = 300
 MIN_ACTIVE_WINDOWS = 5
 
-PAPER_ACCOUNT_BALANCE = 100.00
+# ==========================================
+# PAPER PORTFOLIO DEFAULTS
+# ==========================================
 
-RISK_PER_TRADE_PCT = 1.0
-STOP_LOSS_PCT = 1.0
-RISK_REWARD_RATIO = 2.0
+DEFAULT_PAPER_SETTINGS = {
+    "account_balance": 100.00,
+    "risk_per_trade_pct": 1.0,
+    "max_portfolio_risk_pct": 5.0,
+    "max_open_positions": 5,
+    "stop_loss_pct": 1.0,
+    "risk_reward_ratio": 2.0,
+}
 
 
 def get_connection():
@@ -108,8 +115,28 @@ def get_signal_age(signal):
 
 def calculate_trade_proposal(
     decision,
-    entry_price
+    entry_price,
+    settings=None
 ):
+    
+    if settings is None:
+        settings = DEFAULT_PAPER_SETTINGS
+
+    account_balance = float(
+        settings["account_balance"]
+    )
+
+    risk_per_trade_pct = float(
+        settings["risk_per_trade_pct"]
+    )
+
+    stop_loss_pct = float(
+        settings["stop_loss_pct"]
+    )
+
+    risk_reward_ratio = float(
+        settings["risk_reward_ratio"]
+    )
 
     if decision not in ("LONG", "SHORT"):
         return None
@@ -118,13 +145,13 @@ def calculate_trade_proposal(
         return None
 
     risk_amount = (
-        PAPER_ACCOUNT_BALANCE
-        * (RISK_PER_TRADE_PCT / 100)
+        account_balance
+        * (risk_per_trade_pct / 100)
     )
 
     stop_distance = (
         entry_price
-        * (STOP_LOSS_PCT / 100)
+        * (stop_loss_pct / 100)
     )
 
     if stop_distance <= 0:
@@ -137,7 +164,7 @@ def calculate_trade_proposal(
 
     target_distance = (
         stop_distance
-        * RISK_REWARD_RATIO
+        * risk_reward_ratio
     )
 
     if decision == "LONG":
@@ -175,13 +202,13 @@ def calculate_trade_proposal(
         "target_price": target_price,
 
         "risk_amount": risk_amount,
-        "risk_pct": RISK_PER_TRADE_PCT,
+        "risk_pct": risk_per_trade_pct,
 
         "quantity": quantity,
         "position_notional": position_notional,
 
         "risk_reward_ratio":
-            RISK_REWARD_RATIO,
+            risk_reward_ratio,
     }
 
 def make_trade_decision(signal):
