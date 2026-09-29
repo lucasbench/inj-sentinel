@@ -1336,6 +1336,46 @@ async def database_window_clock():
 # TRADE PROCESSING
 # ==========================================
 
+def update_live_market_price(
+    market_id,
+    price
+):
+
+    if not market_id:
+        return
+
+    if price is None or price <= 0:
+        return
+
+    try:
+
+        with sqlite3.connect(
+            DB_FILE,
+            timeout=5
+        ) as conn:
+
+            conn.execute("""
+                UPDATE live_watchlist
+                SET
+                    mark_price = ?,
+                    updated_at = ?
+                WHERE market_id = ?
+            """, (
+                float(price),
+                int(time.time()),
+                market_id,
+            ))
+
+            conn.commit()
+
+    except sqlite3.Error as error:
+
+        print(
+            "WARNING: live price update failed "
+            f"for {market_id}: {error}"
+        )
+
+
 def process_trade(trade):
 
     market_id = trade.get("marketId")
@@ -1368,6 +1408,13 @@ def process_trade(trade):
 
     if price <= 0 or quantity <= 0:
         return
+
+    # Keep the live watchlist price fresh using
+    # the latest accepted streamed trade.
+    update_live_market_price(
+        market_id,
+        price
+    )
 
     now = time.time()
 
