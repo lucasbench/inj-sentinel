@@ -1,6 +1,10 @@
 import sqlite3
 import time
 from pathlib import Path
+from paper_trading import (
+    get_paper_settings,
+    get_paper_portfolio_status,
+)
 
 
 DB_FILE = Path("sentinel_history.db")
@@ -118,13 +122,39 @@ def calculate_trade_proposal(
     entry_price,
     settings=None
 ):
-    
-    if settings is None:
-        settings = DEFAULT_PAPER_SETTINGS
 
-    account_balance = float(
-        settings["account_balance"]
-    )
+    # ==========================================
+    # LOAD RISK SETTINGS
+    # ==========================================
+
+    if settings is None:
+
+        try:
+            settings = get_paper_settings()
+
+            portfolio = get_paper_portfolio_status()
+
+            account_balance = float(
+                portfolio["current_equity"]
+            )
+
+        except Exception:
+
+            settings = DEFAULT_PAPER_SETTINGS
+
+            account_balance = float(
+                settings["account_balance"]
+            )
+
+    else:
+
+        account_balance = float(
+            settings["account_balance"]
+        )
+
+    # These values are required regardless of
+    # whether settings came from SQLite,
+    # defaults, or were supplied explicitly.
 
     risk_per_trade_pct = float(
         settings["risk_per_trade_pct"]
@@ -138,11 +168,22 @@ def calculate_trade_proposal(
         settings["risk_reward_ratio"]
     )
 
+    # ==========================================
+    # BASIC VALIDATION
+    # ==========================================
+
     if decision not in ("LONG", "SHORT"):
         return None
 
     if entry_price is None or entry_price <= 0:
         return None
+
+    if account_balance <= 0:
+        return None
+
+    # ==========================================
+    # RISK CALCULATION
+    # ==========================================
 
     risk_amount = (
         account_balance
@@ -166,6 +207,10 @@ def calculate_trade_proposal(
         stop_distance
         * risk_reward_ratio
     )
+
+    # ==========================================
+    # PRICE LEVELS
+    # ==========================================
 
     if decision == "LONG":
 
@@ -196,6 +241,10 @@ def calculate_trade_proposal(
         * entry_price
     )
 
+    # ==========================================
+    # TRADE PROPOSAL
+    # ==========================================
+
     return {
         "entry_price": entry_price,
         "stop_price": stop_price,
@@ -210,7 +259,6 @@ def calculate_trade_proposal(
         "risk_reward_ratio":
             risk_reward_ratio,
     }
-
 def make_trade_decision(signal):
 
     reasons = []

@@ -20,6 +20,59 @@ def initialize_paper_trading_tables():
     with get_connection() as conn:
 
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS paper_settings (
+
+                id INTEGER PRIMARY KEY
+                    CHECK (id = 1),
+
+                account_balance REAL NOT NULL
+                    DEFAULT 100.00,
+
+                risk_per_trade_pct REAL NOT NULL
+                    DEFAULT 1.0,
+
+                max_portfolio_risk_pct REAL NOT NULL
+                    DEFAULT 5.0,
+
+                max_open_positions INTEGER NOT NULL
+                    DEFAULT 5,
+
+                stop_loss_pct REAL NOT NULL
+                    DEFAULT 1.0,
+
+                risk_reward_ratio REAL NOT NULL
+                    DEFAULT 2.0,
+
+                updated_at INTEGER NOT NULL
+            )
+        """)
+
+        conn.execute("""
+            INSERT OR IGNORE INTO paper_settings (
+                id,
+                account_balance,
+                risk_per_trade_pct,
+                max_portfolio_risk_pct,
+                max_open_positions,
+                stop_loss_pct,
+                risk_reward_ratio,
+                updated_at
+            )
+            VALUES (
+                1,
+                100.00,
+                1.0,
+                5.0,
+                5,
+                1.0,
+                2.0,
+                ?
+            )
+        """, (
+            int(time.time()),
+        ))
+
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS paper_trades (
 
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -70,6 +123,252 @@ def initialize_paper_trading_tables():
 
         conn.commit()
 
+
+def get_paper_settings():
+
+    initialize_paper_trading_tables()
+
+    with get_connection() as conn:
+
+        row = conn.execute("""
+            SELECT
+                account_balance,
+                risk_per_trade_pct,
+                max_portfolio_risk_pct,
+                max_open_positions,
+                stop_loss_pct,
+                risk_reward_ratio,
+                updated_at
+            FROM paper_settings
+            WHERE id = 1
+        """).fetchone()
+
+    if row is None:
+        raise RuntimeError(
+            "paper settings are unavailable"
+        )
+
+    return dict(row)
+
+def update_paper_settings(
+    account_balance,
+    risk_per_trade_pct,
+    max_portfolio_risk_pct,
+    max_open_positions,
+    stop_loss_pct,
+    risk_reward_ratio,
+):
+
+    values = {
+        "account_balance": float(account_balance),
+        "risk_per_trade_pct": float(risk_per_trade_pct),
+        "max_portfolio_risk_pct":
+            float(max_portfolio_risk_pct),
+        "max_open_positions":
+            int(max_open_positions),
+        "stop_loss_pct": float(stop_loss_pct),
+        "risk_reward_ratio":
+            float(risk_reward_ratio),
+    }
+
+    # ------------------------------------------
+    # SETTINGS VALIDATION
+    # ------------------------------------------
+
+    if values["account_balance"] <= 0:
+        raise ValueError(
+            "account balance must be greater than zero"
+        )
+
+    if not 0 < values["risk_per_trade_pct"] <= 100:
+        raise ValueError(
+            "risk per trade must be between 0 and 100"
+        )
+
+    if not 0 < values["max_portfolio_risk_pct"] <= 100:
+        raise ValueError(
+            "maximum portfolio risk must be between 0 and 100"
+        )
+
+    if values["max_open_positions"] < 1:
+        raise ValueError(
+            "maximum open positions must be at least 1"
+        )
+
+    if not 0 < values["stop_loss_pct"] < 100:
+        raise ValueError(
+            "stop loss must be between 0 and 100"
+        )
+
+    if values["risk_reward_ratio"] <= 0:
+        raise ValueError(
+            "risk/reward ratio must be greater than zero"
+        )
+
+    if (
+        values["risk_per_trade_pct"]
+        > values["max_portfolio_risk_pct"]
+    ):
+        raise ValueError(
+            "risk per trade cannot exceed "
+            "maximum portfolio risk"
+        )
+
+    initialize_paper_trading_tables()
+
+    with get_connection() as conn:
+
+        conn.execute("""
+            UPDATE paper_settings
+            SET
+                account_balance = ?,
+                risk_per_trade_pct = ?,
+                max_portfolio_risk_pct = ?,
+                max_open_positions = ?,
+                stop_loss_pct = ?,
+                risk_reward_ratio = ?,
+                updated_at = ?
+            WHERE id = 1
+        """, (
+            values["account_balance"],
+            values["risk_per_trade_pct"],
+            values["max_portfolio_risk_pct"],
+            values["max_open_positions"],
+            values["stop_loss_pct"],
+            values["risk_reward_ratio"],
+            int(time.time()),
+        ))
+
+        conn.commit()
+
+    return get_paper_settings()
+
+def get_paper_portfolio_status():
+
+    settings = get_paper_settings()
+
+    with get_connection() as conn:
+
+        closed = conn.execute("""
+            SELECT
+                COUNT(*) AS closed_trades,
+                COALESCE(SUM(pnl_amount), 0) AS realized_pnl,
+                COALESCE(
+                    SUM(
+                        CASE
+                            WHEN pnl_amount > 0 THEN 1
+                            ELSE 0
+                        END
+                    ),
+                    0
+                ) AS wins,
+                COALESCE(
+                    SUM(
+                        CASE
+                            WHEN pnl_amount < 0 THEN 1
+                            ELSE 0
+                        END
+                    ),
+                    0
+                ) AS losses
+            FROM paper_trades
+            WHERE status = 'CLOSED'
+        """).fetchone()
+
+        open_positions = conn.execute("""
+            SELECT
+                COUNT(*) AS position_count,
+                COALESCE(SUM(risk_amount), 0) AS open_risk
+            FROM paper_trades
+            WHERE status = 'OPEN'
+        """).fetchone()
+
+    starting_balance = float(
+        settings["account_balance"]
+    )
+
+    realized_pnl = float(
+        closed["realized_pnl"]
+    )
+
+    current_equity = (
+        starting_balance
+        + realized_pnl
+    )
+
+    risk_per_trade_pct = float(
+        settings["risk_per_trade_pct"]
+    )
+
+    max_portfolio_risk_pct = float(
+        settings["max_portfolio_risk_pct"]
+    )
+
+    risk_per_trade_amount = (
+        current_equity
+        * risk_per_trade_pct
+        / 100
+    )
+
+    max_portfolio_risk_amount = (
+        current_equity
+        * max_portfolio_risk_pct
+        / 100
+    )
+
+    current_open_risk = float(
+        open_positions["open_risk"]
+    )
+
+    remaining_risk_capacity = max(
+        0.0,
+        max_portfolio_risk_amount
+        - current_open_risk
+    )
+
+    return {
+        "starting_balance":
+            starting_balance,
+
+        "realized_pnl":
+            realized_pnl,
+
+        "current_equity":
+            current_equity,
+
+        "closed_trades":
+            int(closed["closed_trades"]),
+
+        "wins":
+            int(closed["wins"]),
+
+        "losses":
+            int(closed["losses"]),
+
+        "open_positions":
+            int(open_positions["position_count"]),
+
+        "current_open_risk":
+            current_open_risk,
+
+        "risk_per_trade_pct":
+            risk_per_trade_pct,
+
+        "risk_per_trade_amount":
+            risk_per_trade_amount,
+
+        "max_portfolio_risk_pct":
+            max_portfolio_risk_pct,
+
+        "max_portfolio_risk_amount":
+            max_portfolio_risk_amount,
+
+        "remaining_risk_capacity":
+            remaining_risk_capacity,
+
+        "max_open_positions":
+            int(settings["max_open_positions"]),
+    }
 
 def open_paper_trade(
     alert_id,
@@ -159,7 +458,94 @@ def open_paper_trade(
                 "direction": open_position["direction"],
             }
 
-        
+        # ==========================================
+        # PORTFOLIO RISK GUARD
+        # ==========================================
+
+        settings = get_paper_settings()
+
+        portfolio = get_paper_portfolio_status()
+
+        current_open_positions = int(
+            portfolio["open_positions"]
+        )
+
+        max_open_positions = int(
+            settings["max_open_positions"]
+        )
+
+        current_open_risk = float(
+            portfolio["current_open_risk"]
+        )
+
+        max_portfolio_risk = float(
+            portfolio["max_portfolio_risk_amount"]
+        )
+
+        proposed_risk = float(
+            proposal["risk_amount"]
+        )
+
+        projected_open_risk = (
+            current_open_risk
+            + proposed_risk
+        )
+
+        # ------------------------------------------
+        # MAXIMUM OPEN POSITIONS
+        # ------------------------------------------
+
+        if (
+            current_open_positions
+            >= max_open_positions
+        ):
+
+            return {
+                "opened": False,
+                "reason":
+                    "maximum open positions reached",
+
+                "open_positions":
+                    current_open_positions,
+
+                "max_open_positions":
+                    max_open_positions,
+
+                "current_open_risk":
+                    current_open_risk,
+
+                "max_portfolio_risk":
+                    max_portfolio_risk,
+            }
+
+        # ------------------------------------------
+        # MAXIMUM PORTFOLIO RISK
+        # ------------------------------------------
+
+        if (
+            projected_open_risk
+            > max_portfolio_risk
+        ):
+
+            return {
+                "opened": False,
+                "reason":
+                    "maximum portfolio risk exceeded",
+
+                "current_open_risk":
+                    current_open_risk,
+
+                "proposed_risk":
+                    proposed_risk,
+
+                "projected_open_risk":
+                    projected_open_risk,
+
+                "max_portfolio_risk":
+                    max_portfolio_risk,
+            }
+
+
         try:
 
             cursor = conn.execute("""
