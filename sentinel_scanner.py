@@ -1354,6 +1354,216 @@ def process_paper_trading():
             management["trades_closed"],
     }
 
+def initialize_position_market_health():
+
+    with sqlite3.connect(
+        DB_FILE,
+        timeout=10
+    ) as conn:
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS position_market_health (
+                market_id TEXT PRIMARY KEY,
+                symbol TEXT NOT NULL,
+
+                last_mark_price REAL,
+
+                last_attempt_at INTEGER,
+                last_success_at INTEGER,
+                last_failure_at INTEGER,
+
+                consecutive_failures INTEGER
+                    NOT NULL DEFAULT 0,
+
+                total_successes INTEGER
+                    NOT NULL DEFAULT 0,
+
+                total_failures INTEGER
+                    NOT NULL DEFAULT 0,
+
+                last_error TEXT,
+
+                health_status TEXT
+                    NOT NULL DEFAULT 'UNKNOWN',
+
+                health_changed_at INTEGER,
+
+                updated_at INTEGER NOT NULL
+            )
+        """)
+
+        conn.commit()
+
+
+def record_position_mark_success(
+    symbol,
+    market_id,
+    mark_price,
+    observed_at=None
+):
+
+    if observed_at is None:
+        observed_at = int(time.time())
+
+    with sqlite3.connect(
+        DB_FILE,
+        timeout=5
+    ) as conn:
+
+        conn.execute("""
+            INSERT INTO position_market_health (
+                market_id,
+                symbol,
+                last_mark_price,
+                last_attempt_at,
+                last_success_at,
+                last_failure_at,
+                consecutive_failures,
+                total_successes,
+                total_failures,
+                last_error,
+                health_status,
+                health_changed_at,
+                updated_at
+            )
+            VALUES (
+                ?, ?, ?,
+                ?, ?,
+                NULL,
+                0,
+                1,
+                0,
+                NULL,
+                'OBSERVING',
+                ?,
+                ?
+            )
+
+            ON CONFLICT(market_id)
+            DO UPDATE SET
+
+                symbol =
+                    excluded.symbol,
+
+                last_mark_price =
+                    excluded.last_mark_price,
+
+                last_attempt_at =
+                    excluded.last_attempt_at,
+
+                last_success_at =
+                    excluded.last_success_at,
+
+                consecutive_failures = 0,
+
+                total_successes =
+                    position_market_health.total_successes + 1,
+
+                last_error = NULL,
+
+                updated_at =
+                    excluded.updated_at
+        """, (
+            market_id,
+            symbol,
+            float(mark_price),
+            observed_at,
+            observed_at,
+            observed_at,
+            observed_at,
+        ))
+
+        conn.commit()
+
+
+def record_position_mark_failure(
+    symbol,
+    market_id,
+    error,
+    attempted_at=None
+):
+
+    if attempted_at is None:
+        attempted_at = int(time.time())
+
+    error_text = str(error)
+
+    # Prevent an unexpectedly huge exception
+    # from bloating the database.
+    error_text = error_text[:1000]
+
+    with sqlite3.connect(
+        DB_FILE,
+        timeout=5
+    ) as conn:
+
+        conn.execute("""
+            INSERT INTO position_market_health (
+                market_id,
+                symbol,
+                last_mark_price,
+                last_attempt_at,
+                last_success_at,
+                last_failure_at,
+                consecutive_failures,
+                total_successes,
+                total_failures,
+                last_error,
+                health_status,
+                health_changed_at,
+                updated_at
+            )
+            VALUES (
+                ?, ?,
+                NULL,
+                ?,
+                NULL,
+                ?,
+                1,
+                0,
+                1,
+                ?,
+                'OBSERVING',
+                ?,
+                ?
+            )
+
+            ON CONFLICT(market_id)
+            DO UPDATE SET
+
+                symbol =
+                    excluded.symbol,
+
+                last_attempt_at =
+                    excluded.last_attempt_at,
+
+                last_failure_at =
+                    excluded.last_failure_at,
+
+                consecutive_failures =
+                    position_market_health.consecutive_failures + 1,
+
+                total_failures =
+                    position_market_health.total_failures + 1,
+
+                last_error =
+                    excluded.last_error,
+
+                updated_at =
+                    excluded.updated_at
+        """, (
+            market_id,
+            symbol,
+            attempted_at,
+            attempted_at,
+            error_text,
+            attempted_at,
+            attempted_at,
+        ))
+
+        conn.commit()
+
+
 async def position_market_monitor(network):
     """
     Independent market-data monitor for open paper positions.
@@ -1366,7 +1576,7 @@ async def position_market_monitor(network):
 
     An open position remains monitored until it is closed.
     """
-
+    initialize_position_market_health()
     print(
         "Position market monitor started "
         f"(poll={POSITION_MARK_POLL_SECONDS}s, "
@@ -1431,6 +1641,18 @@ async def position_market_monitor(network):
 
                     price_time = int(time.time())
 
+
+                    # ----------------------------------
+                    # RECORD MARKET-DATA HEALTH
+                    # ----------------------------------
+
+                    record_position_mark_success(
+                        symbol=symbol,
+                        market_id=market_id,
+                        mark_price=mark_price,
+                        observed_at=price_time,
+                    )
+
                     # ----------------------------------
                     # UPDATE MARKET STATE
                     # ----------------------------------
@@ -1485,6 +1707,12 @@ async def position_market_monitor(network):
                     raise
 
                 except Exception as error:
+                    
+                    record_position_mark_failure(
+                        symbol=symbol,
+                        market_id=market_id,
+                        error=error,
+                    )
 
                     db_logger.warning(
                         "Position mark fetch failed | "
