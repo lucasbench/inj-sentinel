@@ -41,6 +41,40 @@ WINDOW_SECONDS = 300  # 5 minutes
 
 POSITION_MARK_POLL_SECONDS = 15
 
+# ==========================================
+# POSITION MARKET-DATA HEALTH
+# ==========================================
+#
+# These thresholds classify the reliability
+# of the independent position mark-price feed.
+#
+# Health classification does NOT close trades.
+# Risk actions remain a separate policy layer.
+
+POSITION_HEALTH_DEGRADED_AGE_SECONDS = 45
+POSITION_HEALTH_STALE_AGE_SECONDS = 90
+POSITION_HEALTH_FAILURE_AGE_SECONDS = 180
+
+POSITION_HEALTH_DEGRADED_FAILURES = 1
+POSITION_HEALTH_STALE_FAILURES = 3
+POSITION_HEALTH_DATA_FAILURES = 6
+
+# ==========================================
+# POSITION PRICE INTEGRITY
+# ==========================================
+#
+# Mark price is independently validated
+# against Injective top-of-book data.
+#
+# Threshold enforcement remains disabled
+# while we collect real market observations.
+
+POSITION_PRICE_INTEGRITY_ENABLED = True
+
+# Observation thresholds only for now.
+# These do NOT block or close positions.
+POSITION_MAX_SPREAD_PCT = 2.0
+POSITION_MAX_MARK_MID_DIVERGENCE_PCT = 1.0
 # Observe first. When False, mark prices are collected
 # and health is monitored but cannot close positions.
 POSITION_MARK_EXECUTION_ENABLED = False
@@ -1394,6 +1428,440 @@ def initialize_position_market_health():
 
         conn.commit()
 
+def initialize_position_price_integrity():
+
+    with sqlite3.connect(
+        DB_FILE,
+        timeout=10
+    ) as conn:
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS position_price_integrity (
+                market_id TEXT PRIMARY KEY,
+                symbol TEXT NOT NULL,
+
+                mark_price REAL,
+                best_bid REAL,
+                best_ask REAL,
+                mid_price REAL,
+
+                spread_pct REAL,
+                mark_mid_divergence_pct REAL,
+
+                integrity_status TEXT
+                    NOT NULL DEFAULT 'UNKNOWN',
+
+                last_error TEXT,
+
+                observed_at INTEGER,
+                updated_at INTEGER NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS
+            position_price_integrity_history (
+
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                market_id TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+
+                mark_price REAL NOT NULL,
+                best_bid REAL NOT NULL,
+                best_ask REAL NOT NULL,
+                mid_price REAL,
+
+                spread_pct REAL,
+                mark_mid_divergence_pct REAL,
+
+                integrity_status TEXT NOT NULL,
+
+                observed_at INTEGER NOT NULL
+            )
+        """)
+
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS
+            idx_position_price_integrity_history_market_time
+
+            ON position_price_integrity_history (
+                market_id,
+                observed_at
+            )
+        """)
+
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS
+            idx_position_price_integrity_history_symbol_time
+
+            ON position_price_integrity_history (
+                symbol,
+                observed_at
+            )
+        """)
+        conn.commit()
+
+def calculate_position_price_integrity(
+    mark_price,
+    best_bid,
+    best_ask
+):
+
+    try:
+        mark_price = float(mark_price)
+        best_bid = float(best_bid)
+        best_ask = float(best_ask)
+
+    except (TypeError, ValueError):
+
+        return {
+            "status": "INVALID",
+            "reason": "non-numeric price",
+        }
+
+    if (
+        mark_price <= 0
+        or best_bid <= 0
+        or best_ask <= 0
+    ):
+        return {
+            "status": "INVALID",
+            "reason": "non-positive price",
+        }
+
+    if best_bid > best_ask:
+        return {
+            "status": "INVALID",
+            "reason": "crossed order book",
+        }
+
+    mid_price = (
+        best_bid + best_ask
+    ) / 2.0
+
+    spread_pct = (
+        (best_ask - best_bid)
+        / mid_price
+        * 100
+    )
+
+    mark_mid_divergence_pct = (
+        abs(mark_price - mid_price)
+        / mid_price
+        * 100
+    )
+
+    if (
+        spread_pct
+        > POSITION_MAX_SPREAD_PCT
+        or mark_mid_divergence_pct
+        > POSITION_MAX_MARK_MID_DIVERGENCE_PCT
+    ):
+        status = "SUSPICIOUS"
+
+    else:
+        status = "VALID"
+
+    return {
+        "status": status,
+        "reason": None,
+        "mid_price": mid_price,
+        "spread_pct": spread_pct,
+        "mark_mid_divergence_pct":
+            mark_mid_divergence_pct,
+    }
+
+
+def record_position_price_integrity(
+    symbol,
+    market_id,
+    mark_price,
+    best_bid,
+    best_ask,
+    result,
+    observed_at=None
+):
+
+    if observed_at is None:
+        observed_at = int(time.time())
+
+    with sqlite3.connect(
+        DB_FILE,
+        timeout=5
+    ) as conn:
+
+        conn.execute("""
+            INSERT INTO position_price_integrity (
+                market_id,
+                symbol,
+                mark_price,
+                best_bid,
+                best_ask,
+                mid_price,
+                spread_pct,
+                mark_mid_divergence_pct,
+                integrity_status,
+                last_error,
+                observed_at,
+                updated_at
+            )
+            VALUES (
+                ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?, ?
+            )
+
+            ON CONFLICT(market_id)
+            DO UPDATE SET
+
+                symbol =
+                    excluded.symbol,
+
+                mark_price =
+                    excluded.mark_price,
+
+                best_bid =
+                    excluded.best_bid,
+
+                best_ask =
+                    excluded.best_ask,
+
+                mid_price =
+                    excluded.mid_price,
+
+                spread_pct =
+                    excluded.spread_pct,
+
+                mark_mid_divergence_pct =
+                    excluded.mark_mid_divergence_pct,
+
+                integrity_status =
+                    excluded.integrity_status,
+
+                last_error =
+                    excluded.last_error,
+
+                observed_at =
+                    excluded.observed_at,
+
+                updated_at =
+                    excluded.updated_at
+        """, (
+            market_id,
+            symbol,
+            float(mark_price),
+            float(best_bid),
+            float(best_ask),
+            result.get("mid_price"),
+            result.get("spread_pct"),
+            result.get(
+                "mark_mid_divergence_pct"
+            ),
+            result["status"],
+            result.get("reason"),
+            observed_at,
+            observed_at,
+        ))
+        conn.execute("""
+            INSERT INTO position_price_integrity_history (
+                market_id,
+                symbol,
+                mark_price,
+                best_bid,
+                best_ask,
+                mid_price,
+                spread_pct,
+                mark_mid_divergence_pct,
+                integrity_status,
+                observed_at
+            )
+            VALUES (
+                ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?
+            )
+        """, (
+            market_id,
+            symbol,
+            float(mark_price),
+            float(best_bid),
+            float(best_ask),
+            result.get("mid_price"),
+            result.get("spread_pct"),
+            result.get(
+                "mark_mid_divergence_pct"
+            ),
+            result["status"],
+            observed_at,
+        ))
+        conn.commit()
+
+
+def classify_position_market_health(
+    last_success_at,
+    consecutive_failures,
+    now=None
+):
+    """
+    Classify position market-data health.
+
+    This function is deliberately policy-free:
+    it reports data health but does not take
+    trading action.
+    """
+
+    if now is None:
+        now = int(time.time())
+
+    failures = int(
+        consecutive_failures or 0
+    )
+
+    # No successful observation has ever
+    # been recorded for this market.
+    if last_success_at is None:
+
+        if (
+            failures
+            >= POSITION_HEALTH_DATA_FAILURES
+        ):
+            return "DATA_FAILURE"
+
+        if (
+            failures
+            >= POSITION_HEALTH_STALE_FAILURES
+        ):
+            return "STALE"
+
+        if (
+            failures
+            >= POSITION_HEALTH_DEGRADED_FAILURES
+        ):
+            return "DEGRADED"
+
+        return "OBSERVING"
+
+    age_seconds = max(
+        0,
+        now - int(last_success_at)
+    )
+
+    # Severe failure condition.
+    if (
+        failures
+        >= POSITION_HEALTH_DATA_FAILURES
+        or age_seconds
+        > POSITION_HEALTH_FAILURE_AGE_SECONDS
+    ):
+        return "DATA_FAILURE"
+
+    # Feed is stale enough that position
+    # management should not trust it as live.
+    if (
+        failures
+        >= POSITION_HEALTH_STALE_FAILURES
+        or age_seconds
+        > POSITION_HEALTH_STALE_AGE_SECONDS
+    ):
+        return "STALE"
+
+    # Early warning state.
+    if (
+        failures
+        >= POSITION_HEALTH_DEGRADED_FAILURES
+        or age_seconds
+        > POSITION_HEALTH_DEGRADED_AGE_SECONDS
+    ):
+        return "DEGRADED"
+
+    return "HEALTHY"
+
+def refresh_position_market_health(
+    market_id,
+    evaluated_at=None
+):
+    """
+    Recalculate and persist market-data health.
+
+    health_changed_at changes only when the
+    classified health state actually changes.
+    """
+
+    if evaluated_at is None:
+        evaluated_at = int(time.time())
+
+    with sqlite3.connect(
+        DB_FILE,
+        timeout=5
+    ) as conn:
+
+        conn.row_factory = sqlite3.Row
+
+        row = conn.execute("""
+            SELECT
+                last_success_at,
+                consecutive_failures,
+                health_status,
+                health_changed_at
+            FROM position_market_health
+            WHERE market_id = ?
+        """, (
+            market_id,
+        )).fetchone()
+
+        if row is None:
+            return None
+
+        old_status = row["health_status"]
+
+        new_status = classify_position_market_health(
+            last_success_at=row["last_success_at"],
+            consecutive_failures=row[
+                "consecutive_failures"
+            ],
+            now=evaluated_at,
+        )
+
+        if new_status != old_status:
+
+            conn.execute("""
+                UPDATE position_market_health
+                SET
+                    health_status = ?,
+                    health_changed_at = ?,
+                    updated_at = ?
+                WHERE market_id = ?
+            """, (
+                new_status,
+                evaluated_at,
+                evaluated_at,
+                market_id,
+            ))
+
+            db_logger.warning(
+                "Position market health changed | "
+                "market_id=%s | %s -> %s",
+                market_id,
+                old_status,
+                new_status,
+            )
+
+        else:
+
+            conn.execute("""
+                UPDATE position_market_health
+                SET updated_at = ?
+                WHERE market_id = ?
+            """, (
+                evaluated_at,
+                market_id,
+            ))
+
+        conn.commit()
+
+        return {
+            "old_status": old_status,
+            "new_status": new_status,
+            "changed": new_status != old_status,
+        }
 
 def record_position_mark_success(
     symbol,
@@ -1474,7 +1942,10 @@ def record_position_mark_success(
         ))
 
         conn.commit()
-
+    refresh_position_market_health(
+        market_id,
+        evaluated_at=observed_at,
+    )
 
 def record_position_mark_failure(
     symbol,
@@ -1563,6 +2034,66 @@ def record_position_mark_failure(
 
         conn.commit()
 
+    refresh_position_market_health(
+        market_id,
+        evaluated_at=attempted_at,
+    )
+
+def sweep_position_market_health(
+    evaluated_at=None
+):
+    """
+    Re-evaluate market-data health only for markets
+    that currently back an OPEN paper position.
+
+    Historical health rows are retained for telemetry,
+    but closed-position markets are not treated as
+    active risk.
+    """
+
+    if evaluated_at is None:
+        evaluated_at = int(time.time())
+
+    with sqlite3.connect(
+        DB_FILE,
+        timeout=5
+    ) as conn:
+
+        conn.row_factory = sqlite3.Row
+
+        rows = conn.execute("""
+            SELECT DISTINCT
+                pmh.market_id
+            FROM position_market_health pmh
+
+            INNER JOIN market_promotions mp
+                ON mp.market_id = pmh.market_id
+
+            INNER JOIN paper_trades pt
+                ON pt.symbol = mp.symbol
+
+            WHERE pt.status = 'OPEN'
+        """).fetchall()
+
+    results = []
+
+    for row in rows:
+
+        market_id = row["market_id"]
+
+        result = refresh_position_market_health(
+            market_id,
+            evaluated_at=evaluated_at,
+        )
+
+        if result is not None:
+
+            results.append({
+                "market_id": market_id,
+                **result,
+            })
+
+    return results
 
 async def position_market_monitor(network):
     """
@@ -1577,6 +2108,8 @@ async def position_market_monitor(network):
     An open position remains monitored until it is closed.
     """
     initialize_position_market_health()
+    initialize_position_price_integrity()
+
     print(
         "Position market monitor started "
         f"(poll={POSITION_MARK_POLL_SECONDS}s, "
@@ -1591,6 +2124,19 @@ async def position_market_monitor(network):
         while True:
 
             cycle_started = int(time.time())
+
+            try:
+
+                sweep_position_market_health(
+                    evaluated_at=cycle_started
+                )
+
+            except sqlite3.Error as error:
+
+                db_logger.warning(
+                    "Position market health sweep failed: %s",
+                    error,
+                )
 
             markets = load_open_position_markets()
 
@@ -1641,6 +2187,76 @@ async def position_market_monitor(network):
 
                     price_time = int(time.time())
 
+                    # ----------------------------------
+                    # PRICE INTEGRITY
+                    # ----------------------------------
+
+                    if POSITION_PRICE_INTEGRITY_ENABLED:
+
+                        tob_response = (
+                            await client.fetch_derivative_mid_price_and_tob(
+                                market_id=market_id
+                            )
+                        )
+
+                        best_bid_raw = tob_response.get(
+                            "bestBuyPrice"
+                        )
+
+                        best_ask_raw = tob_response.get(
+                            "bestSellPrice"
+                        )
+
+                        if (
+                            best_bid_raw is None
+                            or best_ask_raw is None
+                        ):
+                            raise ValueError(
+                                "top-of-book bid/ask missing"
+                            )
+
+                        best_bid = (
+                            int(best_bid_raw)
+                            / 10**18
+                        )
+
+                        best_ask = (
+                            int(best_ask_raw)
+                            / 10**18
+                        )
+
+                        integrity = (
+                            calculate_position_price_integrity(
+                                mark_price,
+                                best_bid,
+                                best_ask,
+                            )
+                        )
+
+                        record_position_price_integrity(
+                            symbol=symbol,
+                            market_id=market_id,
+                            mark_price=mark_price,
+                            best_bid=best_bid,
+                            best_ask=best_ask,
+                            result=integrity,
+                            observed_at=price_time,
+                        )
+
+                        db_logger.info(
+                            "Position price integrity | "
+                            "symbol=%s | status=%s | "
+                            "mark=%s | mid=%s | "
+                            "spread_pct=%s | divergence_pct=%s",
+                            symbol,
+                            integrity["status"],
+                            mark_price,
+                            integrity.get("mid_price"),
+                            integrity.get("spread_pct"),
+                            integrity.get(
+                                "mark_mid_divergence_pct"
+                            ),
+                        )
 
                     # ----------------------------------
                     # RECORD MARKET-DATA HEALTH
