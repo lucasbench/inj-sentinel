@@ -13,6 +13,8 @@ from paper_trading import (
     initialize_paper_trading_tables,
     open_paper_trade,
     update_open_paper_trades,
+    update_live_paper_position,
+    update_paper_positions_from_price,
 )
 
 logger = setup_logger("sentinel.stream")
@@ -33,6 +35,16 @@ from injective_quants.chain_stream import ChainStreamClient
 
 WINDOW_SECONDS = 300  # 5 minutes
 
+# ==========================================
+# POSITION MARKET MONITOR
+# ==========================================
+
+POSITION_MARK_POLL_SECONDS = 15
+
+# Observe first. When False, mark prices are collected
+# and health is monitored but cannot close positions.
+POSITION_MARK_EXECUTION_ENABLED = False
+
 # Sentinel will populate these automatically at startup
 MARKETS = {}
 MARKET_BY_ID = {}
@@ -43,11 +55,25 @@ MAX_MARKETS = 20
 
 DB_FILE = Path("sentinel_history.db")
 
-def save_live_watchlist(selected, core_symbols, promoted_market_ids):
+def save_live_watchlist(
+    subscribed_markets,
+    core_symbols,
+    promoted_market_ids,
+    position_market_ids=None
+):
 
     now = int(time.time())
 
-    with sqlite3.connect(DB_FILE) as conn:
+    position_market_ids = (
+        set(position_market_ids)
+        if position_market_ids
+        else set()
+    )
+
+    with sqlite3.connect(
+        DB_FILE,
+        timeout=10
+    ) as conn:
 
         conn.execute("""
             CREATE TABLE IF NOT EXISTS live_watchlist (
@@ -64,12 +90,22 @@ def save_live_watchlist(selected, core_symbols, promoted_market_ids):
             "DELETE FROM live_watchlist"
         )
 
-        for market in selected:
+        for market in subscribed_markets:
 
-            if market["symbol"] in core_symbols:
+            market_id = market["market_id"]
+            symbol = market["symbol"]
+
+            # Position ownership takes precedence.
+            # If Sentinel has exposure to the market,
+            # the subscription exists because risk
+            # management requires it.
+            if market_id in position_market_ids:
+                source = "POSITION"
+
+            elif symbol in core_symbols:
                 source = "CORE"
 
-            elif market["market_id"] in promoted_market_ids:
+            elif market_id in promoted_market_ids:
                 source = "PROMOTED"
 
             else:
@@ -86,11 +122,11 @@ def save_live_watchlist(selected, core_symbols, promoted_market_ids):
                 )
                 VALUES (?, ?, ?, ?, ?, ?)
             """, (
-                market["market_id"],
-                market["symbol"],
-                market["ticker"],
+                market_id,
+                symbol,
+                market.get("ticker"),
                 source,
-                market["mark_price"],
+                market.get("mark_price"),
                 now,
             ))
 
@@ -859,6 +895,90 @@ seen_trade_ids = defaultdict(set)
 database_windows = defaultdict(list)
 
 
+def load_open_position_market_ids():
+
+    if not DB_FILE.exists():
+        return {}
+
+    try:
+
+        with sqlite3.connect(DB_FILE) as conn:
+
+            conn.row_factory = sqlite3.Row
+
+            rows = conn.execute("""
+                SELECT DISTINCT
+                    pt.symbol,
+                    mp.market_id
+                FROM paper_trades pt
+                LEFT JOIN market_promotions mp
+                    ON mp.symbol = pt.symbol
+                WHERE pt.status = 'OPEN'
+                  AND mp.market_id IS NOT NULL
+                  AND mp.market_id != ''
+            """).fetchall()
+
+        return {
+            row["symbol"]: row["market_id"]
+            for row in rows
+        }
+
+    except sqlite3.Error as error:
+
+        db_logger.warning(
+            "Could not load open-position markets: %s",
+            error
+        )
+
+        return {}
+
+def load_open_position_markets():
+
+    if not DB_FILE.exists():
+        return []
+
+    try:
+
+        with sqlite3.connect(DB_FILE) as conn:
+
+            conn.row_factory = sqlite3.Row
+
+            rows = conn.execute("""
+                SELECT DISTINCT
+                    pt.symbol,
+                    mp.market_id,
+                    mp.injective_ticker
+
+                FROM paper_trades pt
+
+                JOIN market_promotions mp
+                    ON mp.symbol = pt.symbol
+
+                WHERE pt.status = 'OPEN'
+                  AND mp.market_id IS NOT NULL
+                  AND mp.market_id != ''
+
+                ORDER BY pt.symbol
+            """).fetchall()
+
+        return [
+            {
+                "symbol": row["symbol"],
+                "market_id": row["market_id"],
+                "ticker": row["injective_ticker"],
+            }
+            for row in rows
+        ]
+
+    except sqlite3.Error as error:
+
+        db_logger.warning(
+            "Could not load open-position markets: %s",
+            error
+        )
+
+        return []
+
 async def discover_markets(network):
 
     global MARKETS
@@ -869,6 +989,14 @@ async def discover_markets(network):
     client = AsyncClient(network)
 
     promoted_market_ids = load_promoted_market_ids()
+
+    open_position_markets = (
+    load_open_position_market_ids()
+    )
+
+    open_position_market_ids = set(
+        open_position_markets.values()
+    )
 
     response = await client.fetch_chain_derivative_markets()
 
@@ -897,6 +1025,7 @@ async def discover_markets(network):
         if (
             symbol not in CRYPTO_SYMBOLS
             and market_id not in promoted_market_ids
+            and market_id not in open_position_market_ids
         ):
             continue
 
@@ -1029,9 +1158,43 @@ async def discover_markets(network):
         if not already_selected:
             selected.append(market)
 
+    # ------------------------------------------
+    # PIN OPEN POSITION MARKETS
+    # ------------------------------------------
+    #
+    # MAX_MARKETS limits discovery/watchlist
+    # selection only. Markets with open positions
+    # remain subscribed independently until the
+    # final position for that symbol is closed.
+
+    position_pinned = []
+
+    for market in candidates:
+
+        if (
+            market["market_id"]
+            not in open_position_market_ids
+        ):
+            continue
+
+        already_selected = any(
+            existing["market_id"]
+            == market["market_id"]
+            for existing in selected
+        )
+
+        if not already_selected:
+            position_pinned.append(market)
+
+
+    subscribed_markets = (
+        selected + position_pinned
+    )
+
+
     MARKETS = {
         market["symbol"]: market["market_id"]
-        for market in selected
+        for market in subscribed_markets
     }
 
     MARKET_BY_ID = {
@@ -1040,9 +1203,10 @@ async def discover_markets(network):
     }
 
     save_live_watchlist(
-        selected,
+        subscribed_markets,
         core_symbols,
-        promoted_market_ids
+        promoted_market_ids,
+        open_position_market_ids
     )
 
     print(
@@ -1054,6 +1218,28 @@ async def discover_markets(network):
         f"Markets selected: "
         f"{len(selected)}"
     )
+
+    print(
+    f"Open-position markets pinned: "
+    f"{len(position_pinned)}"
+    )
+
+    print(
+        f"Total stream subscriptions: "
+        f"{len(subscribed_markets)}"
+    )
+
+    if position_pinned:
+
+        print("\n===== POSITION-PINNED MARKETS =====")
+
+        for market in position_pinned:
+
+            print(
+                f"{market['symbol']:<8} "
+                f"${market['mark_price']:>12,.4f} "
+                f"POSITION"
+            )
 
     print("\n===== SENTINEL WATCHLIST =====")
 
@@ -1078,11 +1264,6 @@ async def discover_markets(network):
         )
 
     print()
-    save_live_watchlist(
-        selected,
-        core_symbols,
-        promoted_market_ids,
-    )
 
 #Process DB window
 
@@ -1172,6 +1353,182 @@ def process_paper_trading():
         "closed":
             management["trades_closed"],
     }
+
+async def position_market_monitor(network):
+    """
+    Independent market-data monitor for open paper positions.
+
+    This service is intentionally independent from:
+        - Universe Radar
+        - promotion state
+        - activity ranking
+        - ChainStream trade activity
+
+    An open position remains monitored until it is closed.
+    """
+
+    print(
+        "Position market monitor started "
+        f"(poll={POSITION_MARK_POLL_SECONDS}s, "
+        f"execution="
+        f"{'ENABLED' if POSITION_MARK_EXECUTION_ENABLED else 'OBSERVE-ONLY'})"
+    )
+
+    client = AsyncClient(network)
+
+    try:
+
+        while True:
+
+            cycle_started = int(time.time())
+
+            markets = load_open_position_markets()
+
+            if not markets:
+
+                await asyncio.sleep(
+                    POSITION_MARK_POLL_SECONDS
+                )
+
+                continue
+
+            for market in markets:
+
+                symbol = market["symbol"]
+                market_id = market["market_id"]
+
+                try:
+
+                    response = (
+                        await client.fetch_chain_derivative_market(
+                            market_id=market_id
+                        )
+                    )
+
+                    market_data = response.get(
+                        "market",
+                        {}
+                    )
+
+                    mark_price_raw = market_data.get(
+                        "markPrice"
+                    )
+
+                    if mark_price_raw is None:
+                        raise ValueError(
+                            "markPrice missing from response"
+                        )
+
+                    mark_price = (
+                        int(mark_price_raw)
+                        / 10**18
+                    )
+
+                    if mark_price <= 0:
+                        raise ValueError(
+                            f"invalid mark price: {mark_price}"
+                        )
+
+                    price_time = int(time.time())
+
+                    # ----------------------------------
+                    # UPDATE MARKET STATE
+                    # ----------------------------------
+
+                    update_live_market_price(
+                        market_id,
+                        mark_price
+                    )
+
+                    db_logger.info(
+                        "Position mark observed | "
+                        "symbol=%s | price=%s | "
+                        "market_id=%s",
+                        symbol,
+                        mark_price,
+                        market_id,
+                    )
+
+                    # ----------------------------------
+                    # POSITION MANAGEMENT
+                    # ----------------------------------
+
+                    if POSITION_MARK_EXECUTION_ENABLED:
+
+                        result = (
+                            update_paper_positions_from_price(
+                                symbol=symbol,
+                                current_price=mark_price,
+                                price_source="MARK",
+                                price_updated_at=price_time,
+                            )
+                        )
+
+                        for closed_trade in (
+                            result["closed_trades"]
+                        ):
+
+                            db_logger.info(
+                                "Paper position closed from mark | "
+                                "trade_id=%s | symbol=%s | "
+                                "reason=%s | trigger_price=%s | "
+                                "exit_price=%s | pnl=%.4f",
+                                closed_trade["trade_id"],
+                                closed_trade["symbol"],
+                                closed_trade["exit_reason"],
+                                closed_trade["trigger_price"],
+                                closed_trade["exit_price"],
+                                closed_trade["pnl_amount"],
+                            )
+
+                except asyncio.CancelledError:
+                    raise
+
+                except Exception as error:
+
+                    db_logger.warning(
+                        "Position mark fetch failed | "
+                        "symbol=%s | market_id=%s | %s",
+                        symbol,
+                        market_id,
+                        error,
+                    )
+
+            elapsed = (
+                int(time.time())
+                - cycle_started
+            )
+
+            sleep_seconds = max(
+                1,
+                POSITION_MARK_POLL_SECONDS
+                - elapsed
+            )
+
+            await asyncio.sleep(
+                sleep_seconds
+            )
+
+    except asyncio.CancelledError:
+
+        db_logger.info(
+            "Position market monitor cancelled."
+        )
+
+        raise
+
+    finally:
+
+        try:
+            await client.close()
+
+        except Exception as error:
+
+            db_logger.warning(
+                "Error closing position "
+                "market monitor client: %s",
+                error,
+            )
 
 async def database_window_clock():
 
@@ -1415,6 +1772,33 @@ def process_trade(trade):
         market_id,
         price
     )
+
+    # Independently supervise any open paper position
+    # for this symbol using the fresh streamed price.
+    management = update_live_paper_position(
+        symbol=symbol,
+        current_price=price,
+        price_updated_at=int(time.time()),
+    )
+
+    if management and management.get("closed"):
+
+        db_logger.info(
+            "Paper trade closed from live stream | "
+            "trade_id=%s | symbol=%s | "
+            "reason=%s | pnl=%.4f",
+            management["trade_id"],
+            management["symbol"],
+            management["exit_reason"],
+            management["pnl_amount"],
+        )
+
+        print(
+            "Paper trade CLOSED LIVE: "
+            f"{management['symbol']} | "
+            f"{management['exit_reason']} | "
+            f"P&L ${management['pnl_amount']:+.2f}"
+        )
 
     now = time.time()
 
@@ -1681,6 +2065,10 @@ async def main():
 
     asyncio.create_task(
         database_window_clock()
+    )
+
+    asyncio.create_task(
+        position_market_monitor(network)
     )
 
     print("Sentinel Multi-Market Scanner")

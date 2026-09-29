@@ -725,6 +725,209 @@ def calculate_pnl(
 
     return pnl_amount, pnl_pct
 
+def update_paper_positions_from_price(
+    symbol,
+    current_price,
+    price_source="TRADE",
+    price_updated_at=None
+):
+    """
+    Evaluate all currently open paper positions for one symbol
+    against a fresh market price.
+
+    price_source identifies the provenance of the price used
+    for position management.
+
+    Supported sources:
+        TRADE - accepted streamed execution price
+        MARK  - Injective derivative mark price
+
+    Position management is intentionally independent from
+    strategy, Radar, and watchlist membership.
+    """
+
+    if not symbol:
+        return {
+            "checked": 0,
+            "closed": 0,
+            "closed_trades": [],
+        }
+
+    try:
+        current_price = float(current_price)
+    except (TypeError, ValueError):
+        return {
+            "checked": 0,
+            "closed": 0,
+            "closed_trades": [],
+        }
+
+    if current_price <= 0:
+        return {
+            "checked": 0,
+            "closed": 0,
+            "closed_trades": [],
+        }
+
+    price_source = str(
+        price_source or "TRADE"
+    ).upper()
+
+    if price_source not in (
+        "TRADE",
+        "MARK",
+    ):
+        return {
+            "checked": 0,
+            "closed": 0,
+            "closed_trades": [],
+        }
+
+    now = int(time.time())
+
+    if price_updated_at is None:
+        price_updated_at = now
+
+    closed_trades = []
+    checked = 0
+
+    with get_connection() as conn:
+
+        trades = conn.execute("""
+            SELECT *
+            FROM paper_trades
+            WHERE symbol = ?
+              AND status = 'OPEN'
+            ORDER BY opened_at ASC
+        """, (
+            symbol,
+        )).fetchall()
+
+        for trade in trades:
+
+            checked += 1
+
+            exit_price = None
+            exit_reason = None
+
+            if trade["direction"] == "LONG":
+
+                if current_price <= trade["stop_price"]:
+                    exit_price = trade["stop_price"]
+                    exit_reason = (
+                        f"{price_source}_STOP_LOSS"
+                    )
+
+                elif current_price >= trade["target_price"]:
+                    exit_price = trade["target_price"]
+                    exit_reason = (
+                        f"{price_source}_TAKE_PROFIT"
+                    )
+
+            elif trade["direction"] == "SHORT":
+
+                if current_price >= trade["stop_price"]:
+                    exit_price = trade["stop_price"]
+                    exit_reason = (
+                        f"{price_source}_STOP_LOSS"
+                    )
+
+                elif current_price <= trade["target_price"]:
+                    exit_price = trade["target_price"]
+                    exit_reason = (
+                        f"{price_source}_TAKE_PROFIT"
+                    )
+
+            else:
+                continue
+
+            if exit_reason is None:
+                continue
+
+            pnl_amount, pnl_pct = calculate_pnl(
+                trade["direction"],
+                trade["entry_price"],
+                exit_price,
+                trade["quantity"]
+            )
+
+            cursor = conn.execute("""
+                UPDATE paper_trades
+
+                SET
+                    status = 'CLOSED',
+                    closed_at = ?,
+                    exit_price = ?,
+                    exit_reason = ?,
+                    pnl_amount = ?,
+                    pnl_pct = ?
+
+                WHERE id = ?
+                  AND status = 'OPEN'
+            """, (
+                now,
+                exit_price,
+                exit_reason,
+                pnl_amount,
+                pnl_pct,
+                trade["id"]
+            ))
+
+            if cursor.rowcount != 1:
+                continue
+
+            closed_trades.append({
+                "trade_id": trade["id"],
+                "symbol": symbol,
+                "direction": trade["direction"],
+                "exit_price": exit_price,
+                "exit_reason": exit_reason,
+                "pnl_amount": pnl_amount,
+                "pnl_pct": pnl_pct,
+                "price_source": price_source,
+                "trigger_price": current_price,
+                "price_updated_at": price_updated_at,
+            })
+
+        conn.commit()
+
+    return {
+        "checked": checked,
+        "closed": len(closed_trades),
+        "closed_trades": closed_trades,
+    }
+
+
+def update_live_paper_position(
+    symbol,
+    current_price,
+    price_updated_at=None
+):
+    """
+    Backward-compatible wrapper for streamed trade prices.
+    """
+
+    result = update_paper_positions_from_price(
+        symbol=symbol,
+        current_price=current_price,
+        price_source="TRADE",
+        price_updated_at=price_updated_at,
+    )
+
+    if result["checked"] == 0:
+        return None
+
+    if result["closed"] == 0:
+        return {
+            "closed": False,
+            "symbol": symbol,
+        }
+
+    # Existing scanner code expects one result.
+    # New code can use update_paper_positions_from_price()
+    # directly when multiple positions must be returned.
+    return result["closed_trades"][0]
+
 
 def update_open_paper_trades():
 
