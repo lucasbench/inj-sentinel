@@ -77,7 +77,7 @@ POSITION_MAX_SPREAD_PCT = 2.0
 POSITION_MAX_MARK_MID_DIVERGENCE_PCT = 1.0
 # Observe first. When False, mark prices are collected
 # and health is monitored but cannot close positions.
-POSITION_MARK_EXECUTION_ENABLED = False
+POSITION_MARK_EXECUTION_ENABLED = True
 
 # Sentinel will populate these automatically at startup
 MARKETS = {}
@@ -1572,6 +1572,43 @@ def calculate_position_price_integrity(
     }
 
 
+def evaluate_position_execution_gate(
+    health_status,
+    integrity_status
+):
+    """
+    Decide whether a market observation is trusted enough
+    to manage an open paper position.
+
+    This function does not close positions.
+    It only returns an execution decision.
+    """
+
+    if health_status != "HEALTHY":
+
+        return {
+            "allowed": False,
+            "reason": (
+                "MARKET_HEALTH_"
+                f"{health_status or 'UNKNOWN'}"
+            ),
+        }
+
+    if integrity_status != "VALID":
+
+        return {
+            "allowed": False,
+            "reason": (
+                "PRICE_INTEGRITY_"
+                f"{integrity_status or 'UNKNOWN'}"
+            ),
+        }
+
+    return {
+        "allowed": True,
+        "reason": "EXECUTION_ALLOWED",
+    }
+
 def record_position_price_integrity(
     symbol,
     market_id,
@@ -2288,10 +2325,65 @@ async def position_market_monitor(network):
                     )
 
                     # ----------------------------------
-                    # POSITION MANAGEMENT
+                    # POSITION EXECUTION GATE
                     # ----------------------------------
+                    #
+                    # A mark price may manage a position only
+                    # when:
+                    #
+                    #   1. market-data health is HEALTHY
+                    #   2. price integrity is VALID
+                    #   3. mark execution is enabled
+                    #
+                    # Health/integrity failures fail closed.
 
-                    if POSITION_MARK_EXECUTION_ENABLED:
+                    health_status = classify_position_market_health(
+                        last_success_at=price_time,
+                        consecutive_failures=0,
+                        now=price_time,
+                    )
+
+                    integrity_status = integrity.get(
+                        "status"
+                    )
+
+                    execution_gate = (
+                        evaluate_position_execution_gate(
+                            health_status=health_status,
+                            integrity_status=integrity_status,
+                        )
+                    )
+
+                    if not execution_gate["allowed"]:
+
+                        db_logger.warning(
+                            "Position execution blocked | "
+                            "symbol=%s | market_id=%s | "
+                            "health=%s | integrity=%s | "
+                            "reason=%s | mark=%s",
+                            symbol,
+                            market_id,
+                            health_status,
+                            integrity_status,
+                            execution_gate["reason"],
+                            mark_price,
+                        )
+
+                    elif not POSITION_MARK_EXECUTION_ENABLED:
+
+                        db_logger.info(
+                            "Position execution would be allowed | "
+                            "symbol=%s | market_id=%s | "
+                            "health=%s | integrity=%s | "
+                            "mark=%s | mode=OBSERVE_ONLY",
+                            symbol,
+                            market_id,
+                            health_status,
+                            integrity_status,
+                            mark_price,
+                        )
+
+                    else:
 
                         result = (
                             update_paper_positions_from_price(
@@ -2300,6 +2392,21 @@ async def position_market_monitor(network):
                                 price_source="MARK",
                                 price_updated_at=price_time,
                             )
+                        )
+
+                        db_logger.info(
+                            "Position execution allowed | "
+                            "symbol=%s | market_id=%s | "
+                            "health=%s | integrity=%s | "
+                            "mark=%s | positions_checked=%s | "
+                            "positions_closed=%s",
+                            symbol,
+                            market_id,
+                            health_status,
+                            integrity_status,
+                            mark_price,
+                            result["checked"],
+                            result["closed"],
                         )
 
                         for closed_trade in (
