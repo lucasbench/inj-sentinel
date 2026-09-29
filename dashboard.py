@@ -3,6 +3,10 @@ import time
 from alert_engine import directional_return, evaluate_outcome
 from anomaly_engine import analyze_symbol
 from decision_engine import generate_trade_decisions
+from paper_trading import (
+    get_paper_portfolio_status,
+    get_open_paper_positions,
+)
 
 from pathlib import Path
 
@@ -371,8 +375,221 @@ PAGE = """
             font-size: 26px;
             font-weight: bold;
         }
+        /* ==========================================
+        PAPER PORTFOLIO
+        ========================================== */
 
+        .portfolio-panel {
+            margin-top: 28px;
+            margin-bottom: 28px;
+            padding: 24px;
+            background: #111820;
+            border: 1px solid #303842;
+            border-radius: 12px;
+        }
+
+        .portfolio-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+            padding-bottom: 18px;
+            margin-bottom: 20px;
+            border-bottom: 1px solid #303842;
+        }
+
+        .portfolio-title {
+            font-size: 13px;
+            font-weight: bold;
+            letter-spacing: 1.5px;
+            color: #8fa8c2;
+        }
+
+        .portfolio-subtitle {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #8b949e;
+        }
+
+        .portfolio-status {
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid #303842;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .portfolio-status.ready {
+            color: #3fb950;
+            border-color: #238636;
+        }
+
+        .portfolio-status.blocked {
+            color: #f85149;
+            border-color: #da3633;
+        }
+
+        .portfolio-metrics {
+            display: grid;
+            grid-template-columns:
+                repeat(4, minmax(140px, 1fr));
+            gap: 14px;
+        }
+
+        .portfolio-metric {
+            padding: 16px;
+            background: #0b0f14;
+            border: 1px solid #303842;
+            border-radius: 8px;
+        }
+
+        .portfolio-metric-label {
+            font-size: 11px;
+            color: #8fa8c2;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+        }
+
+        .portfolio-metric-value {
+            margin-top: 8px;
+            font-size: 21px;
+            font-weight: bold;
+        }
+
+        .portfolio-positive {
+            color: #3fb950;
+        }
+
+        .portfolio-negative {
+            color: #f85149;
+        }
+
+        .portfolio-warning {
+            margin-top: 18px;
+            padding: 12px 14px;
+            border: 1px solid #da3633;
+            border-radius: 8px;
+            color: #f85149;
+            font-size: 13px;
+            display: none;
+        }
+
+        @media (max-width: 800px) {
+
+            .portfolio-metrics {
+                grid-template-columns:
+                    repeat(2, minmax(120px, 1fr));
+            }
+
+            .portfolio-header {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+        }
                 /* ==========================================
+        OPEN PAPER POSITIONS
+        ========================================== */
+
+        .open-positions-panel {
+            margin-top: 28px;
+            margin-bottom: 28px;
+            padding: 24px;
+            background: #111820;
+            border: 1px solid #303842;
+            border-radius: 12px;
+        }
+
+        .open-positions-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+            padding-bottom: 18px;
+            margin-bottom: 18px;
+            border-bottom: 1px solid #303842;
+        }
+
+        .open-positions-title {
+            font-size: 13px;
+            font-weight: bold;
+            letter-spacing: 1.5px;
+            color: #8fa8c2;
+        }
+
+        .open-positions-subtitle {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #8b949e;
+        }
+
+        .open-positions-count {
+            padding: 8px 12px;
+            border: 1px solid #303842;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .open-positions-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        .open-positions-table {
+            width: 100%;
+            margin-bottom: 0;
+            background: #0b0f14;
+        }
+
+        .open-positions-table th {
+            white-space: nowrap;
+        }
+
+        .open-positions-table td {
+            white-space: nowrap;
+            font-size: 13px;
+        }
+
+        .open-position-symbol {
+            font-weight: bold;
+            color: #e6edf3;
+        }
+
+        .open-position-long {
+            color: #3fb950;
+            font-weight: bold;
+        }
+
+        .open-position-short {
+            color: #f85149;
+            font-weight: bold;
+        }
+
+        .open-position-risk {
+            color: #d29922;
+            font-weight: bold;
+        }
+
+        .open-position-age {
+            color: #8b949e;
+        }
+
+        .open-positions-empty {
+            padding: 28px;
+            text-align: center;
+            color: #8b949e;
+        }
+
+        @media (max-width: 800px) {
+
+            .open-positions-header {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+        }
+
+        /* ==========================================
         SENTINEL TRADE DESK
         ========================================== */
 
@@ -595,6 +812,37 @@ PAGE = """
             color: #8b949e;
             padding: 20px;
         }
+
+
+        .open-position-profit {
+            color: #3fb950;
+            font-weight: bold;
+        }
+
+        .open-position-loss {
+            color: #f85149;
+            font-weight: bold;
+        }
+
+        .open-position-data-live {
+            color: #3fb950;
+            font-weight: bold;
+        }
+
+        .open-position-data-aging {
+            color: #d29922;
+            font-weight: bold;
+        }
+
+        .open-position-data-stale {
+            color: #f85149;
+            font-weight: bold;
+        }
+
+        .open-position-data-missing {
+            color: #8b949e;
+            font-weight: bold;
+        }
     </style>
 </head>
 
@@ -606,6 +854,226 @@ PAGE = """
 
 <div class="subtitle">
     Market Intelligence & Paper Signal Engine
+</div>
+<!-- ==========================================
+     PAPER PORTFOLIO
+     ========================================== -->
+
+<div class="portfolio-panel">
+
+    <div class="portfolio-header">
+
+        <div>
+            <div class="portfolio-title">
+                PAPER PORTFOLIO
+            </div>
+
+            <div class="portfolio-subtitle">
+                Equity-aware risk management
+            </div>
+        </div>
+
+        <div
+            class="portfolio-status"
+            id="portfolio-status"
+        >
+            CHECKING
+        </div>
+
+    </div>
+
+
+    <div class="portfolio-metrics">
+
+        <div class="portfolio-metric">
+            <div class="portfolio-metric-label">
+                Current Equity
+            </div>
+
+            <div
+                class="portfolio-metric-value"
+                id="portfolio-equity"
+            >
+                —
+            </div>
+        </div>
+
+
+        <div class="portfolio-metric">
+            <div class="portfolio-metric-label">
+                Realized P&L
+            </div>
+
+            <div
+                class="portfolio-metric-value"
+                id="portfolio-pnl"
+            >
+                —
+            </div>
+        </div>
+
+
+        <div class="portfolio-metric">
+            <div class="portfolio-metric-label">
+                Open Risk
+            </div>
+
+            <div
+                class="portfolio-metric-value"
+                id="portfolio-risk"
+            >
+                —
+            </div>
+        </div>
+
+
+        <div class="portfolio-metric">
+            <div class="portfolio-metric-label">
+                Open Positions
+            </div>
+
+            <div
+                class="portfolio-metric-value"
+                id="portfolio-positions"
+            >
+                —
+            </div>
+        </div>
+
+
+        <div class="portfolio-metric">
+            <div class="portfolio-metric-label">
+                Risk / Trade
+            </div>
+
+            <div
+                class="portfolio-metric-value"
+                id="portfolio-risk-trade"
+            >
+                —
+            </div>
+        </div>
+
+
+        <div class="portfolio-metric">
+            <div class="portfolio-metric-label">
+                Portfolio Limit
+            </div>
+
+            <div
+                class="portfolio-metric-value"
+                id="portfolio-limit"
+            >
+                —
+            </div>
+        </div>
+
+
+        <div class="portfolio-metric">
+            <div class="portfolio-metric-label">
+                Available Risk
+            </div>
+
+            <div
+                class="portfolio-metric-value"
+                id="portfolio-available"
+            >
+                —
+            </div>
+        </div>
+
+
+        <div class="portfolio-metric">
+            <div class="portfolio-metric-label">
+                Record
+            </div>
+
+            <div
+                class="portfolio-metric-value"
+                id="portfolio-record"
+            >
+                —
+            </div>
+        </div>
+
+    </div>
+
+
+    <div
+        class="portfolio-warning"
+        id="portfolio-warning"
+    >
+        New paper positions are blocked until the portfolio
+        returns within the configured risk limits.
+    </div>
+
+</div>
+
+
+<!-- ==========================================
+     OPEN PAPER POSITIONS
+     ========================================== -->
+
+<div class="open-positions-panel">
+
+    <div class="open-positions-header">
+
+        <div>
+            <div class="open-positions-title">
+                OPEN PAPER POSITIONS
+            </div>
+
+            <div class="open-positions-subtitle">
+                Active simulated positions managed by Sentinel
+            </div>
+        </div>
+
+        <div
+            class="open-positions-count"
+            id="open-positions-count"
+        >
+            0 OPEN
+        </div>
+
+    </div>
+
+
+    <div class="open-positions-table-wrap">
+
+        <table class="open-positions-table">
+
+            <thead>
+                <tr>
+                    <th>MARKET</th>
+                    <th>SIDE</th>
+                    <th>ENTRY</th>
+                    <th>CURRENT</th>
+                    <th>STOP</th>
+                    <th>TARGET</th>
+                    <th>P&L</th>
+                    <th>P&L %</th>
+                    <th>DATA</th>
+                    <th>AGE</th>
+                </tr>
+            </thead>
+
+            <tbody id="open-positions-body">
+
+                <tr>
+                    <td
+                        colspan="10"
+                        class="open-positions-empty"
+                    >
+                        Loading open positions...
+                    </td>
+                </tr>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
 </div>
 
 
@@ -1065,8 +1533,463 @@ PAGE = """
                     qualifiedAlertCount.textContent =
                         data.qualified_alerts;
                 }
+                // ==========================================
+                // PAPER PORTFOLIO
+                // ==========================================
 
+                const portfolio =
+                    data.portfolio || {};
+
+                const portfolioStatus =
+                    document.getElementById(
+                        "portfolio-status"
+                    );
+
+                const portfolioEquity =
+                    document.getElementById(
+                        "portfolio-equity"
+                    );
+
+                const portfolioPnl =
+                    document.getElementById(
+                        "portfolio-pnl"
+                    );
+
+                const portfolioRisk =
+                    document.getElementById(
+                        "portfolio-risk"
+                    );
+
+                const portfolioPositions =
+                    document.getElementById(
+                        "portfolio-positions"
+                    );
+
+                const portfolioRiskTrade =
+                    document.getElementById(
+                        "portfolio-risk-trade"
+                    );
+
+                const portfolioLimit =
+                    document.getElementById(
+                        "portfolio-limit"
+                    );
+
+                const portfolioAvailable =
+                    document.getElementById(
+                        "portfolio-available"
+                    );
+
+                const portfolioRecord =
+                    document.getElementById(
+                        "portfolio-record"
+                    );
+
+                const portfolioWarning =
+                    document.getElementById(
+                        "portfolio-warning"
+                    );
+
+
+                if (portfolioEquity) {
+                    portfolioEquity.textContent =
+                        `$${Number(
+                            portfolio.current_equity || 0
+                        ).toFixed(2)}`;
+                }
+
+
+                if (portfolioPnl) {
+
+                    const pnl = Number(
+                        portfolio.realized_pnl || 0
+                    );
+
+                    portfolioPnl.textContent =
+                        `${pnl >= 0 ? "+" : ""}$${pnl.toFixed(2)}`;
+
+                    portfolioPnl.classList.remove(
+                        "portfolio-positive",
+                        "portfolio-negative"
+                    );
+
+                    portfolioPnl.classList.add(
+                        pnl >= 0
+                            ? "portfolio-positive"
+                            : "portfolio-negative"
+                    );
+                }
+
+
+                if (portfolioRisk) {
+                    portfolioRisk.textContent =
+                        `$${Number(
+                            portfolio.current_open_risk || 0
+                        ).toFixed(2)}`;
+                }
+
+
+                if (portfolioPositions) {
+                    portfolioPositions.textContent =
+                        `${portfolio.open_positions || 0} / ` +
+                        `${portfolio.max_open_positions || 0}`;
+                }
+
+
+                if (portfolioRiskTrade) {
+                    portfolioRiskTrade.textContent =
+                        `${Number(
+                            portfolio.risk_per_trade_pct || 0
+                        ).toFixed(2)}%`;
+                }
+
+
+                if (portfolioLimit) {
+                    portfolioLimit.textContent =
+                        `${Number(
+                            portfolio.max_portfolio_risk_pct || 0
+                        ).toFixed(2)}% / ` +
+                        `$${Number(
+                            portfolio.max_portfolio_risk_amount || 0
+                        ).toFixed(2)}`;
+                }
+
+
+                if (portfolioAvailable) {
+                    portfolioAvailable.textContent =
+                        `$${Number(
+                            portfolio.remaining_risk_capacity || 0
+                        ).toFixed(2)}`;
+                }
+
+
+                if (portfolioRecord) {
+                    portfolioRecord.textContent =
+                        `${portfolio.wins || 0}W / ` +
+                        `${portfolio.losses || 0}L`;
+                }
+
+
+                const riskBlocked =
+                    portfolio.risk_blocked === true;
+
+
+                if (portfolioStatus) {
+
+                    portfolioStatus.textContent =
+                        riskBlocked
+                            ? "RISK BLOCKED"
+                            : "READY";
+
+                    portfolioStatus.classList.remove(
+                        "ready",
+                        "blocked"
+                    );
+
+                    portfolioStatus.classList.add(
+                        riskBlocked
+                            ? "blocked"
+                            : "ready"
+                    );
+                }
+
+
+                if (portfolioWarning) {
+                    portfolioWarning.style.display =
+                        riskBlocked
+                            ? "block"
+                            : "none";
+                }
                 
+
+                                // ==========================================
+                // OPEN PAPER POSITIONS
+                // ==========================================
+
+                const openPositionsBody =
+                    document.getElementById(
+                        "open-positions-body"
+                    );
+
+                const openPositionsCount =
+                    document.getElementById(
+                        "open-positions-count"
+                    );
+
+                const openPositions =
+                    data.open_positions || [];
+
+
+                const formatPositionPrice = value => {
+
+                if (
+                    value === null ||
+                    value === undefined
+                ) {
+                    return "-";
+                }
+
+                const number = Number(value);
+
+                if (!Number.isFinite(number)) {
+                    return "-";
+                }
+
+                if (number >= 1000) {
+                    return "$" + number.toFixed(2);
+                }
+
+                if (number >= 1) {
+                    return "$" + number.toFixed(4);
+                }
+
+                return "$" + number.toFixed(6);
+            };    
+
+                const formatPositionAge = seconds => {
+
+                    const totalSeconds =
+                        Number(seconds || 0);
+
+                    if (totalSeconds < 60) {
+                        return `${totalSeconds}s`;
+                    }
+
+                    const minutes =
+                        Math.floor(totalSeconds / 60);
+
+                    if (minutes < 60) {
+                        return `${minutes}m`;
+                    }
+
+                    const hours =
+                        Math.floor(minutes / 60);
+
+                    const remainingMinutes =
+                        minutes % 60;
+
+                    if (hours < 24) {
+                        return `${hours}h ${remainingMinutes}m`;
+                    }
+
+                    const days =
+                        Math.floor(hours / 24);
+
+                    const remainingHours =
+                        hours % 24;
+
+                    return `${days}d ${remainingHours}h`;
+                };
+
+
+                if (openPositionsCount) {
+
+                    openPositionsCount.textContent =
+                        `${openPositions.length} OPEN`;
+                }
+
+
+                if (openPositionsBody) {
+
+                    if (openPositions.length === 0) {
+
+                        openPositionsBody.innerHTML = `
+                            <tr>
+                                <td
+                                    colspan="10"
+                                    class="open-positions-empty"
+                                >
+                                    No open paper positions.
+                                </td>
+                            </tr>
+                        `;
+
+                    } else {
+
+                        openPositionsBody.innerHTML =
+                            openPositions.map(position => {
+
+                                const direction =
+                                    position.direction ||
+                                    "UNKNOWN";
+
+                                const directionClass =
+                                    direction === "LONG"
+                                        ? "open-position-long"
+                                        : "open-position-short";
+
+                                const age =
+                                    formatPositionAge(
+                                        position.age_seconds
+                                    );
+
+                                const currentPrice =
+                                    position.current_price;
+
+                                const pnl =
+                                    position.unrealized_pnl;
+
+                                const pnlPct =
+                                    position.unrealized_pnl_pct;
+
+                                const priceAge =
+                                    position.price_age_seconds;
+
+
+                                // --------------------------------------
+                                // P&L DISPLAY
+                                // --------------------------------------
+
+                                let pnlDisplay = "—";
+                                let pnlPctDisplay = "—";
+                                let pnlClass = "";
+
+                                if (
+                                    pnl !== null &&
+                                    pnl !== undefined
+                                ) {
+
+                                    const pnlNumber =
+                                        Number(pnl);
+
+                                    pnlDisplay =
+                                        `${pnlNumber >= 0 ? "+" : "-"}$` +
+                                        `${Math.abs(pnlNumber).toFixed(2)}`;
+
+                                    pnlClass =
+                                        pnlNumber > 0
+                                            ? "open-position-profit"
+                                            : pnlNumber < 0
+                                                ? "open-position-loss"
+                                                : "";
+                                }
+
+                                if (
+                                    pnlPct !== null &&
+                                    pnlPct !== undefined
+                                ) {
+
+                                    const pnlPctNumber =
+                                        Number(pnlPct);
+
+                                    pnlPctDisplay =
+                                        `${pnlPctNumber >= 0 ? "+" : ""}` +
+                                        `${pnlPctNumber.toFixed(2)}%`;
+                                }
+
+
+                                // --------------------------------------
+                                // MARKET DATA STATUS
+                                // --------------------------------------
+
+                                let dataStatus = "NO DATA";
+                                let dataClass =
+                                    "open-position-data-missing";
+
+                                if (
+                                    currentPrice !== null &&
+                                    currentPrice !== undefined &&
+                                    priceAge !== null &&
+                                    priceAge !== undefined
+                                ) {
+
+                                    if (Number(priceAge) <= 60) {
+
+                                        dataStatus = "LIVE";
+                                        dataClass =
+                                            "open-position-data-live";
+
+                                    } else if (
+                                        Number(priceAge) <= 300
+                                    ) {
+
+                                        dataStatus = "AGING";
+                                        dataClass =
+                                            "open-position-data-aging";
+
+                                    } else {
+
+                                        dataStatus = "STALE";
+                                        dataClass =
+                                            "open-position-data-stale";
+                                    }
+                                }
+
+
+                                return `
+                                    <tr>
+
+                                        <td
+                                            class="open-position-symbol"
+                                        >
+                                            ${position.symbol}
+                                        </td>
+
+                                        <td
+                                            class="${directionClass}"
+                                        >
+                                            ${direction}
+                                        </td>
+
+                                        <td>
+                                            ${
+                                                formatPositionPrice(
+                                                    position.entry_price
+                                                )
+                                            }
+                                        </td>
+
+                                        <td>
+                                            ${
+                                                formatPositionPrice(
+                                                    currentPrice
+                                                )
+                                            }
+                                        </td>
+
+                                        <td>
+                                            ${
+                                                formatPositionPrice(
+                                                    position.stop_price
+                                                )
+                                            }
+                                        </td>
+
+                                        <td>
+                                            ${
+                                                formatPositionPrice(
+                                                    position.target_price
+                                                )
+                                            }
+                                        </td>
+
+                                        <td class="${pnlClass}">
+                                            ${pnlDisplay}
+                                        </td>
+
+                                        <td class="${pnlClass}">
+                                            ${pnlPctDisplay}
+                                        </td>
+
+                                        <td class="${dataClass}">
+                                            ${dataStatus}
+                                        </td>
+
+                                        <td
+                                            class="open-position-age"
+                                        >
+                                            ${age}
+                                        </td>
+
+                                    </tr>
+                                `;
+
+                            }).join("");
+                    }
+                }
+
+
+
                 // ==========================================
                 // SENTINEL TRADE DESK
                 // ==========================================
@@ -1133,7 +2056,11 @@ PAGE = """
                         return "$" + number.toFixed(4);
                     }
 
-                    return "$" + number.toFixed(6);
+                    if (number >= 0.01) {
+                        return "$" + number.toFixed(6);
+                    }
+
+                    return "$" + number.toFixed(10);
                 };
 
 
@@ -2832,7 +3759,49 @@ def api_status():
                 alert["return_60m"]
             )
         })
+        # ==========================================
+        # PAPER PORTFOLIO STATUS
+        # ==========================================
 
+        try:
+            portfolio = get_paper_portfolio_status()
+
+            portfolio["risk_blocked"] = (
+                portfolio["open_positions"]
+                >= portfolio["max_open_positions"]
+                or
+                portfolio["current_open_risk"]
+                >= portfolio["max_portfolio_risk_amount"]
+            )
+
+        except Exception as error:
+
+            app.logger.exception(
+                "Portfolio status read failed"
+            )
+
+            portfolio = {
+                "error": str(error),
+                "risk_blocked": True,
+            }
+
+        # ==========================================
+        # OPEN PAPER POSITIONS
+        # ==========================================
+
+        try:
+            open_positions = (
+                get_open_paper_positions()
+            )
+
+        except Exception as error:
+
+            app.logger.exception(
+                "Open paper positions read failed"
+            )
+
+            open_positions = []
+        
         try:
             trade_decisions = (
                 get_current_trade_decisions()
@@ -2853,6 +3822,8 @@ def api_status():
             
     return jsonify({
         "ok": True,
+        "portfolio": portfolio,
+        "open_positions": open_positions,
         "trade_decisions": trade_decisions,
         "alerts": alert_data,
         "market_count": len(markets),

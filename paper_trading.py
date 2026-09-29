@@ -599,6 +599,100 @@ def open_paper_trade(
                 "reason": "alert already processed",
             }
 
+def get_open_paper_positions():
+
+    now = int(time.time())
+
+    with get_connection() as conn:
+
+        rows = conn.execute("""
+            SELECT
+                pt.id,
+                pt.alert_id,
+                pt.symbol,
+                pt.direction,
+                pt.opened_at,
+                pt.entry_price,
+                pt.stop_price,
+                pt.target_price,
+                pt.quantity,
+                pt.position_notional,
+                pt.risk_amount,
+                pt.risk_pct,
+                pt.risk_reward_ratio,
+
+                lw.mark_price AS current_price,
+                lw.updated_at AS price_updated_at
+
+            FROM paper_trades pt
+
+            LEFT JOIN live_watchlist lw
+                ON lw.symbol = pt.symbol
+
+            WHERE pt.status = 'OPEN'
+
+            ORDER BY pt.opened_at DESC
+        """).fetchall()
+
+    positions = []
+
+    for row in rows:
+
+        position = dict(row)
+
+        position["age_seconds"] = max(
+            0,
+            now - int(position["opened_at"])
+        )
+
+        # ------------------------------------------
+        # LIVE PRICE FRESHNESS
+        # ------------------------------------------
+
+        price_updated_at = position.get(
+            "price_updated_at"
+        )
+
+        if price_updated_at is not None:
+
+            position["price_age_seconds"] = max(
+                0,
+                now - int(price_updated_at)
+            )
+
+        else:
+
+            position["price_age_seconds"] = None
+
+        # ------------------------------------------
+        # UNREALIZED P&L
+        # ------------------------------------------
+
+        current_price = position.get(
+            "current_price"
+        )
+
+        if current_price is not None:
+
+            pnl_amount, pnl_pct = calculate_pnl(
+                position["direction"],
+                float(position["entry_price"]),
+                float(current_price),
+                float(position["quantity"]),
+            )
+
+            position["unrealized_pnl"] = pnl_amount
+            position["unrealized_pnl_pct"] = pnl_pct
+
+        else:
+
+            position["unrealized_pnl"] = None
+            position["unrealized_pnl_pct"] = None
+
+        positions.append(position)
+
+    return positions
+
 def calculate_pnl(
     direction,
     entry_price,
