@@ -430,7 +430,9 @@ def analyze_symbol(conn, symbol):
         )
     )
 
-    ready = baseline_ready
+    ready = (
+        market_quality == "READY"
+    )
     
     anomaly_score, triggers = (
         calculate_anomaly_score(
