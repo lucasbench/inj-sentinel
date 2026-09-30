@@ -984,6 +984,11 @@ def update_paper_positions_from_price(
 
             checked += 1
 
+            # A market-price observation from before this
+            # position opened cannot manage the position.
+            if int(price_updated_at) < int(trade["opened_at"]):
+                continue
+
             exit_price = None
             exit_reason = None
 
