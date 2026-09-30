@@ -250,22 +250,51 @@ def get_symbols(conn):
     return [row[0] for row in rows]
 
 
-def analyze_symbol(conn, symbol):
+def analyze_symbol(
+    conn,
+    symbol,
+    as_of_window_start=None
+):
 
-    rows = conn.execute("""
-        SELECT
-            window_start,
-            trade_count,
-            notional,
-            price_range_pct,
-            buy_pct,
-            price_change_pct,
-            long_liquidations,
-            short_liquidations
-        FROM market_windows
-        WHERE symbol = ?
-        ORDER BY window_start ASC
-    """, (symbol,)).fetchall()
+    if as_of_window_start is None:
+
+        rows = conn.execute("""
+            SELECT
+                window_start,
+                trade_count,
+                notional,
+                price_range_pct,
+                buy_pct,
+                price_change_pct,
+                long_liquidations,
+                short_liquidations
+            FROM market_windows
+            WHERE symbol = ?
+            ORDER BY window_start ASC
+        """, (
+            symbol,
+        )).fetchall()
+
+    else:
+
+        rows = conn.execute("""
+            SELECT
+                window_start,
+                trade_count,
+                notional,
+                price_range_pct,
+                buy_pct,
+                price_change_pct,
+                long_liquidations,
+                short_liquidations
+            FROM market_windows
+            WHERE symbol = ?
+              AND window_start <= ?
+            ORDER BY window_start ASC
+        """, (
+            symbol,
+            as_of_window_start,
+        )).fetchall()
 
     if len(rows) < 2:
         return None
