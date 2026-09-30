@@ -1219,7 +1219,7 @@ def update_open_paper_trades():
                     trade["quantity"]
                 )
 
-                conn.execute("""
+                cursor = conn.execute("""
                     UPDATE paper_trades
 
                     SET
@@ -1240,6 +1240,9 @@ def update_open_paper_trades():
                     pnl_pct,
                     trade["id"]
                 ))
+
+                if cursor.rowcount != 1:
+                    break
 
                 closed_trades.append({
                     "trade_id": trade["id"],
