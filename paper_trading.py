@@ -1047,7 +1047,7 @@ def update_paper_positions_from_price(
                 WHERE id = ?
                   AND status = 'OPEN'
             """, (
-                now,
+                int(price_updated_at),
                 exit_price,
                 exit_reason,
                 pnl_amount,
