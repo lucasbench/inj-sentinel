@@ -958,7 +958,7 @@ def update_open_paper_trades():
                     close_price
                 FROM market_windows
                 WHERE symbol = ?
-                  AND window_end > ?
+                  AND window_start >= ?
                 ORDER BY window_start ASC
             """, (
                 trade["symbol"],
