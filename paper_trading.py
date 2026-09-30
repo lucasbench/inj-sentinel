@@ -6,6 +6,8 @@ from pathlib import Path
 
 DB_FILE = Path("sentinel_history.db")
 
+PAPER_ENTRY_MAX_PRICE_AGE_SECONDS = 30
+
 
 def get_connection():
 
@@ -370,6 +372,109 @@ def get_paper_portfolio_status():
             int(settings["max_open_positions"]),
     }
 
+
+def build_live_execution_proposal(
+    direction,
+    execution_price,
+    settings,
+    portfolio,
+):
+
+    if direction not in ("LONG", "SHORT"):
+        return None
+
+    try:
+        execution_price = float(execution_price)
+    except (TypeError, ValueError):
+        return None
+
+    if execution_price <= 0:
+        return None
+
+    account_balance = float(
+        portfolio["current_equity"]
+    )
+
+    risk_per_trade_pct = float(
+        settings["risk_per_trade_pct"]
+    )
+
+    stop_loss_pct = float(
+        settings["stop_loss_pct"]
+    )
+
+    risk_reward_ratio = float(
+        settings["risk_reward_ratio"]
+    )
+
+    if account_balance <= 0:
+        return None
+
+    risk_amount = (
+        account_balance
+        * risk_per_trade_pct
+        / 100
+    )
+
+    stop_distance = (
+        execution_price
+        * stop_loss_pct
+        / 100
+    )
+
+    if stop_distance <= 0:
+        return None
+
+    quantity = (
+        risk_amount
+        / stop_distance
+    )
+
+    target_distance = (
+        stop_distance
+        * risk_reward_ratio
+    )
+
+    if direction == "LONG":
+
+        stop_price = (
+            execution_price
+            - stop_distance
+        )
+
+        target_price = (
+            execution_price
+            + target_distance
+        )
+
+    else:
+
+        stop_price = (
+            execution_price
+            + stop_distance
+        )
+
+        target_price = (
+            execution_price
+            - target_distance
+        )
+
+    position_notional = (
+        quantity
+        * execution_price
+    )
+
+    return {
+        "entry_price": execution_price,
+        "stop_price": stop_price,
+        "target_price": target_price,
+        "quantity": quantity,
+        "position_notional": position_notional,
+        "risk_amount": risk_amount,
+        "risk_pct": risk_per_trade_pct,
+        "risk_reward_ratio": risk_reward_ratio,
+    }
+
 def open_paper_trade(
     alert_id,
     symbol,
@@ -462,9 +567,81 @@ def open_paper_trade(
         # PORTFOLIO RISK GUARD
         # ==========================================
 
+
         settings = get_paper_settings()
 
         portfolio = get_paper_portfolio_status()
+
+        # ==========================================
+        # FRESH EXECUTION PRICE
+        # ==========================================
+
+        live_price = conn.execute("""
+            SELECT
+                mark_price,
+                updated_at
+            FROM live_watchlist
+            WHERE symbol = ?
+            ORDER BY updated_at DESC
+            LIMIT 1
+        """, (
+            symbol,
+        )).fetchone()
+
+        if live_price is None:
+
+            return {
+                "opened": False,
+                "reason": "live execution price unavailable",
+            }
+
+        execution_price = live_price["mark_price"]
+        price_updated_at = live_price["updated_at"]
+
+        if (
+            execution_price is None
+            or price_updated_at is None
+        ):
+
+            return {
+                "opened": False,
+                "reason": "live execution price unavailable",
+            }
+
+        now = int(time.time())
+
+        price_age_seconds = max(
+            0,
+            now - int(price_updated_at)
+        )
+
+        if (
+            price_age_seconds
+            > PAPER_ENTRY_MAX_PRICE_AGE_SECONDS
+        ):
+
+            return {
+                "opened": False,
+                "reason": "live execution price stale",
+                "price_age_seconds": price_age_seconds,
+                "max_price_age_seconds":
+                    PAPER_ENTRY_MAX_PRICE_AGE_SECONDS,
+            }
+
+        proposal = build_live_execution_proposal(
+            direction=direction,
+            execution_price=execution_price,
+            settings=settings,
+            portfolio=portfolio,
+        )
+
+        if proposal is None:
+
+            return {
+                "opened": False,
+                "reason":
+                    "live execution proposal calculation failed",
+            }
 
         current_open_positions = int(
             portfolio["open_positions"]
