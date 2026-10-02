@@ -843,7 +843,9 @@ def process_signal_episode(result):
         return "NEW"
 
 
-def process_latest_windows():
+def process_latest_windows(
+    expected_window_start=None
+):
 
     initialize_paper_tables()
     initialize_alert_tables()
@@ -861,10 +863,24 @@ def process_latest_windows():
 
             result = analyze_symbol(
                 conn,
-                symbol
+                symbol,
+                as_of_window_start=expected_window_start
             )
 
             if not result:
+                continue
+
+            # Live processing must only consume the exact
+            # completed window requested by the scanner.
+            #
+            # Without this gate, a symbol with a data gap can
+            # resurrect an older active window and create a
+            # brand-new episode / alert from stale data.
+            if (
+                expected_window_start is not None
+                and result["latest_time"]
+                != expected_window_start
+            ):
                 continue
 
             processed += 1

@@ -2862,7 +2862,9 @@ async def database_window_clock():
 
         try:
 
-            analysis_summary = process_latest_windows()
+            analysis_summary = process_latest_windows(
+                completed_window
+            )
 
             db_logger.info(
                 "Anomaly processing completed | "
