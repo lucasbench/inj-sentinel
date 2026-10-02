@@ -11,6 +11,10 @@ def initialize_paper_tables():
 
     with sqlite3.connect(DB_FILE) as conn:
 
+        # --------------------------------------------------
+        # PAPER EVENTS
+        # --------------------------------------------------
+
         conn.execute("""
             CREATE TABLE IF NOT EXISTS paper_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -35,6 +39,7 @@ def initialize_paper_tables():
                 direction TEXT,
                 direction_score INTEGER,
                 direction_reasons TEXT,
+
                 price_5m REAL,
                 price_15m REAL,
                 price_30m REAL,
@@ -55,7 +60,41 @@ def initialize_paper_tables():
             ON paper_events(symbol, window_start)
         """)
 
+        # --------------------------------------------------
+        # MARKET PRICE OBSERVATIONS
+        # --------------------------------------------------
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS
+            market_price_observations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                symbol TEXT NOT NULL,
+                observed_at INTEGER NOT NULL,
+                price REAL NOT NULL,
+                price_source TEXT NOT NULL,
+
+                UNIQUE(
+                    symbol,
+                    observed_at,
+                    price_source
+                )
+            )
+        """)
+
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS
+            idx_market_price_observations_symbol_time
+            ON market_price_observations(
+                symbol,
+                observed_at
+            )
+        """)
+
         conn.commit()
+
+
+
 
 def migrate_paper_tables():
 
@@ -174,6 +213,47 @@ def calculate_return(entry_price, future_price):
         / entry_price
     ) * 100
 
+def record_market_price_observation(
+    symbol,
+    observed_at,
+    price,
+    price_source="MARK"
+):
+
+    try:
+        observed_at = int(observed_at)
+        price = float(price)
+    except (TypeError, ValueError):
+        return False
+
+    if not symbol:
+        return False
+
+    if observed_at <= 0 or price <= 0:
+        return False
+
+    with sqlite3.connect(DB_FILE) as conn:
+
+        cursor = conn.execute("""
+            INSERT OR IGNORE INTO
+            market_price_observations (
+                symbol,
+                observed_at,
+                price,
+                price_source
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            symbol,
+            observed_at,
+            price,
+            price_source,
+        ))
+
+        conn.commit()
+
+        return cursor.rowcount > 0
+
 def find_future_price(
     conn,
     symbol,
@@ -189,6 +269,10 @@ def find_future_price(
     # Allow only one 5-minute window of tolerance.
     max_time = target_time + 300
 
+    # --------------------------------------------------
+    # PRIMARY SOURCE: EXECUTED-TRADE WINDOW CLOSE
+    # --------------------------------------------------
+
     row = conn.execute("""
         SELECT
             close_price,
@@ -199,6 +283,32 @@ def find_future_price(
           AND window_start <= ?
           AND close_price IS NOT NULL
         ORDER BY window_start ASC
+        LIMIT 1
+    """, (
+        symbol,
+        target_time,
+        max_time
+    )).fetchone()
+
+    if row:
+        return row[0]
+
+    # --------------------------------------------------
+    # FALLBACK SOURCE: FRESH MARK-PRICE OBSERVATION
+    # --------------------------------------------------
+
+    row = conn.execute("""
+        SELECT
+            price,
+            observed_at
+        FROM market_price_observations
+        WHERE symbol = ?
+          AND observed_at >= ?
+          AND observed_at <= ?
+          AND price_source = 'MARK'
+          AND price IS NOT NULL
+          AND price > 0
+        ORDER BY observed_at ASC
         LIMIT 1
     """, (
         symbol,

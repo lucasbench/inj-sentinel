@@ -5,7 +5,10 @@ import msvcrt
 import sys
 
 from sentinel_logging import setup_logger
-from paper_engine import update_event_outcomes
+from paper_engine import (
+    update_event_outcomes,
+    record_market_price_observation,
+)
 from anomaly_engine import process_latest_windows
 
 from decision_engine import generate_trade_decisions
@@ -41,6 +44,7 @@ WINDOW_SECONDS = 300  # 5 minutes
 
 POSITION_MARK_POLL_SECONDS = 15
 
+REFERENCE_PRICE_POLL_SECONDS = 30
 # ==========================================
 # POSITION MARKET-DATA HEALTH
 # ==========================================
@@ -965,6 +969,143 @@ def load_open_position_market_ids():
         )
 
         return {}
+
+def load_reference_price_markets():
+
+    if not DB_FILE.exists():
+        return {}
+
+    now = int(time.time())
+
+    try:
+
+        with sqlite3.connect(DB_FILE) as conn:
+
+            conn.row_factory = sqlite3.Row
+
+            rows = conn.execute("""
+                WITH required_symbols AS (
+
+                    -- Current live watchlist
+                    SELECT DISTINCT symbol
+                    FROM live_watchlist
+
+                    UNION
+
+                    -- Open paper positions
+                    SELECT DISTINCT symbol
+                    FROM paper_trades
+                    WHERE status = 'OPEN'
+
+                    UNION
+
+                    -- Events whose evaluation horizon
+                    -- is still currently recoverable.
+                    SELECT DISTINCT symbol
+                    FROM paper_events
+                    WHERE
+                        (
+                            price_5m IS NULL
+                            AND ? <= window_start + 600
+                        )
+                        OR
+                        (
+                            price_15m IS NULL
+                            AND ? <= window_start + 1200
+                        )
+                        OR
+                        (
+                            price_30m IS NULL
+                            AND ? <= window_start + 2100
+                        )
+                        OR
+                        (
+                            price_60m IS NULL
+                            AND ? <= window_start + 3900
+                        )
+                ),
+
+                resolved AS (
+                    SELECT
+                        rs.symbol,
+
+                        COALESCE(
+                            lw.market_id,
+                            mp.market_id
+                        ) AS market_id,
+
+                        COALESCE(
+                            lw.ticker,
+                            mp.injective_ticker
+                        ) AS ticker,
+
+                        CASE
+                            WHEN lw.market_id IS NOT NULL
+                                THEN 'WATCHLIST'
+                            ELSE 'HISTORICAL'
+                        END AS source,
+
+                        ROW_NUMBER() OVER (
+                            PARTITION BY rs.symbol
+                            ORDER BY
+                                CASE
+                                    WHEN lw.market_id IS NOT NULL
+                                        THEN 0
+                                    ELSE 1
+                                END,
+                                mp.last_seen DESC,
+                                mp.rowid DESC
+                        ) AS rn
+
+                    FROM required_symbols rs
+
+                    LEFT JOIN live_watchlist lw
+                        ON lw.symbol = rs.symbol
+
+                    LEFT JOIN market_promotions mp
+                        ON mp.symbol = rs.symbol
+                       AND mp.market_id IS NOT NULL
+                       AND mp.market_id != ''
+                )
+
+                SELECT
+                    symbol,
+                    market_id,
+                    ticker,
+                    source
+
+                FROM resolved
+
+                WHERE rn = 1
+                  AND market_id IS NOT NULL
+                  AND market_id != ''
+
+                ORDER BY symbol
+            """, (
+                now,
+                now,
+                now,
+                now,
+            )).fetchall()
+
+        return {
+            row["symbol"]: {
+                "market_id": row["market_id"],
+                "ticker": row["ticker"],
+                "source": row["source"],
+            }
+            for row in rows
+        }
+
+    except sqlite3.Error as error:
+
+        db_logger.warning(
+            "Could not load reference-price markets: %s",
+            error
+        )
+
+        return {}
+
 
 def load_open_position_markets():
 
@@ -2306,6 +2447,13 @@ async def position_market_monitor(network):
                         observed_at=price_time,
                     )
 
+                    record_market_price_observation(
+                        symbol=symbol,
+                        observed_at=price_time,
+                        price=mark_price,
+                        price_source="MARK",
+                    )
+
                     # ----------------------------------
                     # UPDATE MARKET STATE
                     # ----------------------------------
@@ -2478,6 +2626,155 @@ async def position_market_monitor(network):
             db_logger.warning(
                 "Error closing position "
                 "market monitor client: %s",
+                error,
+            )
+
+async def reference_price_monitor(network):
+    """
+    Lightweight independent mark-price collector for:
+
+        - current live-watchlist markets
+        - open paper-position markets
+        - symbols with recoverable pending evaluations
+
+    This monitor records reference prices only.
+
+    It does NOT:
+        - evaluate position health
+        - perform top-of-book integrity checks
+        - close positions
+        - generate signals
+        - open trades
+    """
+
+    print(
+        "Reference price monitor started "
+        f"(poll={REFERENCE_PRICE_POLL_SECONDS}s)"
+    )
+
+    client = AsyncClient(network)
+
+    try:
+
+        while True:
+
+            targets = load_reference_price_markets()
+
+            if not targets:
+
+                await asyncio.sleep(
+                    REFERENCE_PRICE_POLL_SECONDS
+                )
+
+                continue
+
+            cycle_started = int(time.time())
+            recorded = 0
+            failed = 0
+
+            for symbol, target in targets.items():
+
+                market_id = target["market_id"]
+
+                try:
+
+                    response = (
+                        await client.fetch_chain_derivative_market(
+                            market_id=market_id
+                        )
+                    )
+
+                    market_data = response.get(
+                        "market",
+                        {}
+                    )
+
+                    mark_price_raw = market_data.get(
+                        "markPrice"
+                    )
+
+                    if mark_price_raw is None:
+                        raise ValueError(
+                            "markPrice missing from response"
+                        )
+
+                    mark_price = (
+                        int(mark_price_raw)
+                        / 10**18
+                    )
+
+                    if mark_price <= 0:
+                        raise ValueError(
+                            f"invalid mark price: {mark_price}"
+                        )
+
+                    observed_at = int(time.time())
+
+                    inserted = (
+                        record_market_price_observation(
+                            symbol=symbol,
+                            observed_at=observed_at,
+                            price=mark_price,
+                            price_source="MARK",
+                        )
+                    )
+
+                    if inserted:
+                        recorded += 1
+
+                    # Keep live-watchlist telemetry fresh
+                    # when this market is currently watched.
+                    if target["source"] == "WATCHLIST":
+
+                        update_live_market_price(
+                            market_id,
+                            mark_price
+                        )
+
+                except Exception as error:
+
+                    failed += 1
+
+                    db_logger.warning(
+                        "Reference price fetch failed | "
+                        "symbol=%s | market_id=%s | %s",
+                        symbol,
+                        market_id,
+                        error,
+                    )
+
+            db_logger.info(
+                "Reference price cycle completed | "
+                "targets=%s | recorded=%s | "
+                "failed=%s | started_at=%s",
+                len(targets),
+                recorded,
+                failed,
+                cycle_started,
+            )
+
+            await asyncio.sleep(
+                REFERENCE_PRICE_POLL_SECONDS
+            )
+
+    except asyncio.CancelledError:
+
+        db_logger.info(
+            "Reference price monitor cancelled."
+        )
+
+        raise
+
+    finally:
+
+        try:
+            await client.close()
+
+        except Exception as error:
+
+            db_logger.warning(
+                "Error closing reference "
+                "price monitor client: %s",
                 error,
             )
 
@@ -3016,6 +3313,10 @@ async def main():
 
     asyncio.create_task(
         database_window_clock()
+    )
+
+    asyncio.create_task(
+        reference_price_monitor(network)
     )
 
     asyncio.create_task(
