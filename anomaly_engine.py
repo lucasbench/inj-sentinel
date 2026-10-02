@@ -660,10 +660,194 @@ def money_display(value):
 
     return f"${value:,.2f}"
 
+def initialize_signal_episode_table():
+
+    with sqlite3.connect(DB_FILE) as conn:
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS signal_episodes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+                symbol TEXT NOT NULL,
+                direction TEXT NOT NULL,
+
+                started_window INTEGER NOT NULL,
+                last_qualified_window INTEGER NOT NULL,
+                closed_window INTEGER,
+
+                status TEXT NOT NULL DEFAULT 'OPEN',
+
+                opening_alert_id INTEGER,
+
+                UNIQUE(
+                    symbol,
+                    started_window,
+                    direction
+                )
+            )
+        """)
+
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS
+            idx_signal_episodes_symbol_status
+            ON signal_episodes(
+                symbol,
+                status
+            )
+        """)
+
+        conn.commit()
+
+def process_signal_episode(result):
+    """
+    Determine whether the current qualified signal
+    represents:
+
+        NEW       - a new actionable episode
+        CONTINUE  - continuation of the same episode
+        CLOSED    - previous episode has resolved
+        NONE      - no episode activity
+    """
+
+    symbol = result["symbol"]
+    direction = result["direction"]
+    window_start = result["latest_time"]
+    qualified = result["signal_qualified"]
+
+    with sqlite3.connect(DB_FILE) as conn:
+
+        conn.row_factory = sqlite3.Row
+
+        current = conn.execute("""
+            SELECT
+                id,
+                symbol,
+                direction,
+                started_window,
+                last_qualified_window,
+                status
+            FROM signal_episodes
+            WHERE symbol = ?
+              AND status = 'OPEN'
+            ORDER BY started_window DESC
+            LIMIT 1
+        """, (
+            symbol,
+        )).fetchone()
+
+        # ------------------------------------------
+        # NO CURRENT EPISODE
+        # ------------------------------------------
+
+        if current is None:
+
+            if not qualified:
+                return "NONE"
+
+            conn.execute("""
+                INSERT INTO signal_episodes (
+                    symbol,
+                    direction,
+                    started_window,
+                    last_qualified_window,
+                    status
+                )
+                VALUES (?, ?, ?, ?, 'OPEN')
+            """, (
+                symbol,
+                direction,
+                window_start,
+                window_start,
+            ))
+
+            conn.commit()
+
+            return "NEW"
+
+        # ------------------------------------------
+        # CURRENT EPISODE NO LONGER QUALIFIES
+        # ------------------------------------------
+
+        if not qualified:
+
+            conn.execute("""
+                UPDATE signal_episodes
+                SET
+                    status = 'CLOSED',
+                    closed_window = ?
+                WHERE id = ?
+                  AND status = 'OPEN'
+            """, (
+                window_start,
+                current["id"],
+            ))
+
+            conn.commit()
+
+            return "CLOSED"
+
+        # ------------------------------------------
+        # SAME DIRECTION = CONTINUATION
+        # ------------------------------------------
+
+        if current["direction"] == direction:
+
+            conn.execute("""
+                UPDATE signal_episodes
+                SET last_qualified_window = ?
+                WHERE id = ?
+                  AND status = 'OPEN'
+            """, (
+                window_start,
+                current["id"],
+            ))
+
+            conn.commit()
+
+            return "CONTINUE"
+
+        # ------------------------------------------
+        # DIRECTION FLIP
+        # ------------------------------------------
+
+        conn.execute("""
+            UPDATE signal_episodes
+            SET
+                status = 'CLOSED',
+                closed_window = ?
+            WHERE id = ?
+              AND status = 'OPEN'
+        """, (
+            window_start,
+            current["id"],
+        ))
+
+        conn.execute("""
+            INSERT INTO signal_episodes (
+                symbol,
+                direction,
+                started_window,
+                last_qualified_window,
+                status
+            )
+            VALUES (?, ?, ?, ?, 'OPEN')
+        """, (
+            symbol,
+            direction,
+            window_start,
+            window_start,
+        ))
+
+        conn.commit()
+
+        return "NEW"
+
+
 def process_latest_windows():
 
     initialize_paper_tables()
     initialize_alert_tables()
+    initialize_signal_episode_table()
 
     processed = 0
     paper_events_recorded = 0
@@ -688,8 +872,14 @@ def process_latest_windows():
             if record_anomaly_event(result):
                 paper_events_recorded += 1
 
-            if record_qualified_alert(result):
-                alerts_recorded += 1
+            episode_state = process_signal_episode(result)
+
+            if (
+                episode_state == "NEW"
+                and result["signal_qualified"]
+            ):
+                if record_qualified_alert(result):
+                    alerts_recorded += 1
 
     return {
         "processed": processed,
@@ -701,6 +891,7 @@ def main():
 
     initialize_paper_tables()
     initialize_alert_tables()
+    initialize_signal_episode_table()
 
     with sqlite3.connect(DB_FILE) as conn:
 
@@ -728,7 +919,16 @@ def main():
 
         
         event_recorded = record_anomaly_event(r)
-        alert_recorded = record_qualified_alert(r)
+
+        episode_state = process_signal_episode(r)
+
+        alert_recorded = False
+
+        if (
+            episode_state == "NEW"
+            and r["signal_qualified"]
+        ):
+            alert_recorded = record_qualified_alert(r)
 
         print(
             f"\n{r['symbol']} "
