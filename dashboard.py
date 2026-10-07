@@ -2408,7 +2408,7 @@ PAGE = """
                 }
 
                 const performance =
-                    data.signal_performance;
+                    data.performance;
 
                 if (performance) {
 

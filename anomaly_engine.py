@@ -934,17 +934,11 @@ def main():
         status = r["market_quality"]
 
         
-        event_recorded = record_anomaly_event(r)
-
-        episode_state = process_signal_episode(r)
-
+        # Historical/diagnostic mode is intentionally read-only.
+        # Live state mutations are handled exclusively by
+        # process_latest_windows(expected_window_start).
+        event_recorded = False
         alert_recorded = False
-
-        if (
-            episode_state == "NEW"
-            and r["signal_qualified"]
-        ):
-            alert_recorded = record_qualified_alert(r)
 
         print(
             f"\n{r['symbol']} "

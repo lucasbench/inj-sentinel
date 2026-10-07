@@ -3015,7 +3015,14 @@ def process_trade(trade):
 
     if price <= 0 or quantity <= 0:
         return
+    observed_at = int(time.time())
 
+    record_market_price_observation(
+        symbol=symbol,
+        observed_at=observed_at,
+        price=price,
+        price_source="TRADE",
+    )
     # Keep the live watchlist price fresh using
     # the latest accepted streamed trade.
     update_live_market_price(
@@ -3028,7 +3035,7 @@ def process_trade(trade):
     management = update_live_paper_position(
         symbol=symbol,
         current_price=price,
-        price_updated_at=int(time.time()),
+        price_updated_at=observed_at,
     )
 
     if management and management.get("closed"):
