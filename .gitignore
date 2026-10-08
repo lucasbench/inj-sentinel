@@ -33,3 +33,6 @@ sentinel_scanner.lock
 
 # Local backup files
 *_backup.py
+
+# Sentinel Strategy Laboratory historical datasets
+/strategy_lab/data/
