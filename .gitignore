@@ -50,3 +50,5 @@ sentinel_scanner.lock
 /execution_audit/evidence_manifest.json
 /execution_audit/observer.lock
 /execution_audit/backup_before_recovery_*/
+
+/execution_audit/quote_observations/
