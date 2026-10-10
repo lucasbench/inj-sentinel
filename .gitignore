@@ -36,3 +36,17 @@ sentinel_scanner.lock
 
 # Sentinel Strategy Laboratory historical datasets
 /strategy_lab/data/
+
+# Sentinel execution audit runtime data
+/execution_audit/*.csv
+/execution_audit/observer_checkpoint.json
+/execution_audit/evidence_manifest.json
+/execution_audit/observer.lock
+/execution_audit/backup_before_recovery_*/
+
+# Sentinel execution audit runtime data
+/execution_audit/*.csv
+/execution_audit/observer_checkpoint.json
+/execution_audit/evidence_manifest.json
+/execution_audit/observer.lock
+/execution_audit/backup_before_recovery_*/
