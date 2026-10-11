@@ -57,3 +57,7 @@ sentinel_scanner.lock
 /strategy_lab/shadow/checkpoint.json
 /strategy_lab/shadow/observations/
 /strategy_lab/research_snapshots/
+
+# Shadow Mode local backups and runtime locks
+/strategy_lab/shadow/*.before_cleanup
+/strategy_lab/shadow/*.lock
