@@ -66,3 +66,9 @@ sentinel_scanner.lock
 /strategy_lab/testnet/secrets/
 /strategy_lab/testnet/*.wallet
 /strategy_lab/testnet/*.json
+# Sentinel local audit archives
+/sentinel-audit.zip
+/sentinel-uncommitted-audit.zip
+
+# H1 forward research execution logs
+/strategy_lab/ml/logs/
