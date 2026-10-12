@@ -137,3 +137,89 @@ Map authoritative stores, design PostgreSQL migration and historical reconciliat
 ## Immediate next action
 
 **Read-only preflight** of `sentinel_history.db` journal mode and sidecar files. Then choose the safest consistent SQLite backup procedure. No running processes, production data, strategy settings or trading execution should be modified during preflight.
+
+---
+
+## Progress update — 2026-10-12
+
+### Current operating status
+
+- Local-first development remains the approved approach.
+- Universe Radar, Scanner, and Dashboard were verified running during the October 12 process inventory.
+- Production strategies, risk parameters, and trading settings remain unchanged.
+- No Azure migration or mainnet trading deployment is authorized.
+
+### H1 Forward Research
+
+- Frozen research specification: `strategy_lab/ml/H1_FROZEN_SPEC.md`.
+- Research-only forward evaluator: `strategy_lab/ml/h1_forward_evaluator.py`.
+- Scheduled runner: `strategy_lab/ml/run_h1_forward.py`.
+- Windows scheduled task: `Sentinel-H1-Forward-Research`, every five minutes.
+- Forward research uses a separate SQLite ledger and does not modify production trading decisions.
+- H1 remains a hypothesis under forward observation, not an approved strategy.
+- Forward observation begins from the frozen October 13 UTC boundary; no qualifying forward results had been established as of this update.
+
+### ML research findings
+
+- V4 historical dataset: 28,378 rows.
+- Chronological training set: 22,385 rows.
+- Purged boundary: 63 rows.
+- Historical test set: 5,930 rows.
+- Regression MAE: approximately 0.345 versus 0.343 for the zero-prediction baseline.
+- Classification accuracy: approximately 48.82% versus 49.02% majority-class baseline.
+- Classification ROC-AUC: approximately 0.496.
+- Initial predictive models did not demonstrate an advantage over their baselines.
+- No ML model has been approved for production trading.
+
+### Shadow Observer
+
+- Implementation: `strategy_lab/shadow/automatic_observer.py`.
+- Runner: `strategy_lab/shadow/run_observer.py`.
+- Scheduled task: `Sentinel-Shadow-Observer`, every five minutes.
+- Production SQLite access is read-only.
+- Evidence is stored as individual alert JSON files with checkpoint validation.
+- Observer was verified caught up through alert ID 1034.
+- Shadow observations preserve V1 evidence; they are not independent ML predictions.
+- Trading remains disabled in Shadow Mode.
+
+### Execution Audit
+
+- Separate from Shadow Observer: tracks paper-trade entries rather than V1 alerts.
+- Implementation: `execution_audit/observe_entries.py`.
+- Uses read-only production SQLite access, evidence validation, checksum manifest, and Windows file locking.
+- Checkpoint: paper trade ID 371.
+- Latest observed database trade ID during investigation: 466.
+- Potential backlog: 95 trade IDs; actual record count beyond checkpoint remains unverified.
+- Existing evidence: five CSV entry records and one quote observation JSON file.
+- Historical catch-up observations would reflect observation time and current trade status, not original entry-time market conditions.
+- No automatic Execution Audit schedule was identified.
+- Backlog recovery remains pending; preserve existing evidence before resuming.
+
+### Component ownership and duplication review
+
+- `paper_engine.py` manages paper-event and market-price-observation functions.
+- `paper_trading.py` manages paper-trade positions, settings, and portfolio calculations.
+- These modules have complementary responsibilities and should not be merged solely because of similar names.
+- Shadow Observer and Execution Audit Observer are separate evidence systems.
+- Identical backup/recovery source copies were identified, but no files were deleted.
+- Repository inventory found 74 Python files outside the virtual environment, including research, production candidates, tests, and backups.
+
+### Git and scheduled-task status
+
+- Verified Git commit and push: `53949fd` on private repository `lucasbench/inj-sentinel`.
+- Commit includes H1 forward research source and specification changes.
+- Both research scheduled tasks were restored to their original visible `python.exe` configurations.
+- No silent launcher or hidden execution configuration is intended.
+
+### Outstanding work
+
+1. Complete and verify a consistent production SQLite backup and isolated restore.
+2. Preserve and assess the Execution Audit backlog before any catch-up.
+3. Establish independent, timestamped forward ML predictions and compare them against frozen baselines.
+4. Keep ML research and execution testing isolated from active V1 trading.
+5. Complete controlled testnet execution validation before considering real trading.
+6. Consider Azure migration only after local stability, data ownership, recovery, and reconciliation are proven.
+
+### Phase naming clarification
+
+The original audit roadmap remains preserved below this update. Future work should use descriptive milestone names such as **Forward ML Shadow Evaluation** and **Injective Testnet Execution Validation** rather than relying on potentially conflicting phase numbers.
