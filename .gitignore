@@ -61,3 +61,8 @@ sentinel_scanner.lock
 # Shadow Mode local backups and runtime locks
 /strategy_lab/shadow/*.before_cleanup
 /strategy_lab/shadow/*.lock
+
+# Injective testnet wallet secrets
+/strategy_lab/testnet/secrets/
+/strategy_lab/testnet/*.wallet
+/strategy_lab/testnet/*.json
