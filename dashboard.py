@@ -1313,6 +1313,33 @@ PAGE = """
     </div>
 
 
+
+    <h2>Early Movers ? Discovery Research</h2>
+    <div class="watchlist-description">
+        Experimental market discovery only ? not trading signals.
+        WATCH +3% | STRONG +5% | EXTREME +10%.
+        <span id="discovery-freshness">Loading discovery data...</span>
+    </div>
+
+    <div style="overflow-x:auto; margin-bottom:35px;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Coin</th>
+                    <th>Signal</th>
+                    <th>Observed Move</th>
+                    <th>Reported 1h</th>
+                    <th>24h Volume</th>
+                    <th>Market Rank</th>
+                    <th>Interval</th>
+                </tr>
+            </thead>
+            <tbody id="discovery-movers-body">
+                <tr><td colspan="7">Loading...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
     <h2>Live Sentinel Watchlist</h2>
 
     <div class="watchlist-description">
@@ -2953,6 +2980,86 @@ PAGE = """
         }
 
 
+
+        async function refreshDiscovery() {
+            const body = document.getElementById("discovery-movers-body");
+            const freshness = document.getElementById("discovery-freshness");
+
+            try {
+                const response = await fetch("/api/discovery/movers", {
+                    cache: "no-store"
+                });
+
+                if (!response.ok) {
+                    throw new Error("Discovery API returned " + response.status);
+                }
+
+                const data = await response.json();
+
+                if (!data.ok) {
+                    throw new Error(data.error || "Discovery unavailable");
+                }
+
+                const ageMinutes = Math.round((data.age_seconds || 0) / 60);
+                freshness.textContent = data.stale
+                    ? " | STALE DATA ? last snapshot " + ageMinutes + " min ago"
+                    : " | Last snapshot " + ageMinutes + " min ago";
+
+                freshness.style.color = data.stale ? "#ff8a80" : "#8fa8c2";
+
+                body.replaceChildren();
+
+                if (data.stale) {
+                    const row = body.insertRow();
+                    const cell = row.insertCell();
+                    cell.colSpan = 7;
+                    cell.textContent = "Discovery data is stale. Current signals are hidden.";
+                    return;
+                }
+
+                if (!data.movers.length) {
+                    const row = body.insertRow();
+                    const cell = row.insertCell();
+                    cell.colSpan = 7;
+                    cell.textContent = "No qualifying early movers in the latest comparison.";
+                    return;
+                }
+
+                for (const mover of data.movers) {
+                    const row = body.insertRow();
+
+                    const fields = [
+                        mover.symbol + " ? " + mover.name,
+                        mover.level,
+                        "+" + Number(mover.change_pct).toFixed(2) + "%",
+                        mover.move_1h == null
+                            ? "N/A"
+                            : Number(mover.move_1h).toFixed(2) + "%",
+                        "$" + Number(mover.volume_24h).toLocaleString(),
+                        mover.market_cap_rank ?? "N/A",
+                        mover.interval_minutes + " min"
+                    ];
+
+                    for (const field of fields) {
+                        const cell = row.insertCell();
+                        cell.textContent = String(field);
+                    }
+                }
+            } catch (error) {
+                console.error("Discovery refresh failed:", error);
+                freshness.textContent = " | Discovery unavailable";
+                freshness.style.color = "#ff8a80";
+                body.replaceChildren();
+                const row = body.insertRow();
+                const cell = row.insertCell();
+                cell.colSpan = 7;
+                cell.textContent = "Unable to load Discovery data.";
+            }
+        }
+
+        refreshDiscovery();
+        setInterval(refreshDiscovery, 30000);
+
         refreshSentinel();
 
         setInterval(
@@ -3469,6 +3576,104 @@ def get_current_trade_decisions():
         "actionable_count": len(actionable),
         "no_trade_count": len(no_trade),
     }
+
+
+@app.route("/api/discovery/movers")
+def api_discovery_movers():
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    db = (
+        Path(__file__).resolve().parent
+        / "strategy_lab"
+        / "discovery"
+        / "discovery_research.db"
+    )
+
+    try:
+        if not db.is_file():
+            return jsonify(ok=False, error="Discovery database unavailable"), 503
+
+        with sqlite3.connect(
+            db.resolve().as_uri() + "?mode=ro",
+            uri=True,
+            timeout=5
+        ) as conn:
+            conn.execute("PRAGMA query_only=ON")
+
+            latest = conn.execute(
+                "SELECT MAX(observed_at) FROM discovery_snapshots"
+            ).fetchone()[0]
+
+            if latest is None:
+                return jsonify(ok=True, movers=[], stale=True, latest=None)
+
+            rows = conn.execute("""
+                SELECT
+                    c.coin_id, c.symbol, c.name, c.price,
+                    p.price, c.volume_24h, c.move_1h,
+                    c.market_cap_rank, c.observed_at - p.observed_at
+                FROM discovery_snapshots c
+                JOIN discovery_snapshots p
+                  ON p.coin_id = c.coin_id
+                 AND p.observed_at = (
+                     SELECT MAX(x.observed_at)
+                     FROM discovery_snapshots x
+                     WHERE x.coin_id = c.coin_id
+                       AND x.observed_at <= c.observed_at - 600
+                       AND x.observed_at >= c.observed_at - 1800
+                 )
+                WHERE c.observed_at = ?
+                  AND c.price > 0
+                  AND p.price > 0
+                  AND c.volume_24h >= 100000
+            """, (latest,)).fetchall()
+
+        now = datetime.now(timezone.utc).timestamp()
+        age_seconds = max(0, int(now - latest))
+        stale = age_seconds > 1800
+
+        movers = []
+        for coin_id, symbol, name, price, previous_price, volume, move_1h, rank, seconds in rows:
+            change = (price / previous_price - 1) * 100
+            if change < 3:
+                continue
+
+            level = (
+                "EXTREME" if change >= 10
+                else "STRONG" if change >= 5
+                else "WATCH"
+            )
+
+            movers.append({
+                "coin_id": coin_id,
+                "symbol": symbol,
+                "name": name,
+                "change_pct": round(change, 2),
+                "level": level,
+                "move_1h": move_1h,
+                "volume_24h": volume,
+                "market_cap_rank": rank,
+                "interval_minutes": round(seconds / 60, 1),
+            })
+
+        movers.sort(key=lambda item: item["change_pct"], reverse=True)
+
+        return jsonify(
+            ok=True,
+            movers=movers[:25],
+            latest=datetime.fromtimestamp(
+                latest, timezone.utc
+            ).isoformat(),
+            age_seconds=age_seconds,
+            stale=stale,
+            comparable_assets=len(rows),
+        )
+
+    except (sqlite3.Error, OSError, ValueError) as error:
+        app.logger.exception("Discovery API failed")
+        return jsonify(ok=False, error="Discovery data unavailable"), 503
+
 
 @app.route("/api/status")
 

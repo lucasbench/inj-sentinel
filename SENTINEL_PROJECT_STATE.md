@@ -223,3 +223,26 @@ Map authoritative stores, design PostgreSQL migration and historical reconciliat
 ### Phase naming clarification
 
 The original audit roadmap remains preserved below this update. Future work should use descriptive milestone names such as **Forward ML Shadow Evaluation** and **Injective Testnet Execution Validation** rather than relying on potentially conflicting phase numbers.
+
+## Progress update — 2026-10-12 evening
+
+### H1 automatic scheduling
+- Windows task: Sentinel-H1-Forward-Research.
+- Disabled the task's restrictions on starting or continuing while on battery.
+- Verified automatic executions at 2026-10-13 01:37 and 01:42 UTC, both with exit code 0.
+- Task Scheduler reported LastTaskResult 0 and zero missed runs.
+- Four qualifying signals were recorded as LATE_DETECTION; none represents a validated timely forward trade.
+- Full forward entry/exit evaluation remains pending.
+
+### Early Movers discovery
+- Discovery collector and detector operate separately from production trading.
+- Dashboard includes an Early Movers research panel and read-only discovery API.
+- WATCH, STRONG and EXTREME thresholds are 3%, 5% and 10%.
+- Signals are hidden when discovery snapshots exceed 30 minutes in age.
+- Dashboard refreshes discovery information every 30 seconds.
+- Discovery signals are experimental observations, not authorized trading signals.
+
+### Git checkpoint preparation
+- Dashboard and three discovery source files reviewed and staged.
+- Production databases, research ledgers, logs, backups and unfinished testnet changes remain outside this intended commit.
+- Next milestone: independent forward ML shadow predictions, with no changes to active V1 trading.
