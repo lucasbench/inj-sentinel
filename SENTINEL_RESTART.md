@@ -121,3 +121,41 @@ Proceed one PowerShell command at a time.
 Verify existing processes and scheduled tasks before starting anything.
 Do not modify production strategy or risk parameters.
 Do not activate real trading.
+
+
+## 8. Verified Windows Task Scheduler configuration
+
+Verified on 2026-10-14.
+
+| Task | Repetition | Multiple instances |
+| --- | --- | --- |
+| Sentinel-H1-Forward-Research | Every 5 minutes | IgnoreNew |
+| Sentinel-Microcap-Discovery | Every 15 minutes | IgnoreNew |
+| Sentinel-Shadow-Observer | Every 5 minutes | IgnoreNew |
+
+All three tasks:
+- Are enabled.
+- Use C:\Users\miche\inj-sentinel as their working directory.
+- Have configured repetition triggers.
+- Were in Ready state when inspected.
+
+Ready does not mean Running.
+
+IgnoreNew prevents overlapping instances launched by the same
+scheduled task. It does not prevent manually launched duplicates.
+
+No direct scanner, dashboard, or Universe Radar launcher was found
+among these Sentinel-named scheduled tasks.
+
+After reboot:
+1. Inspect existing Python processes before launching anything.
+2. Verify the scheduled tasks and their last-run results.
+3. Start missing manual components only after confirming they
+   are not already running.
+4. Do not manually duplicate scheduled research jobs.
+
+Whether these tasks execute immediately at Windows startup
+has not been verified.
+
+The patched TRADE-price gate remains unactivated and requires
+real streamed-price validation before controlled deployment.
