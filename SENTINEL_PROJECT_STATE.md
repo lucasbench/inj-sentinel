@@ -246,3 +246,102 @@ The original audit roadmap remains preserved below this update. Future work shou
 - Dashboard and three discovery source files reviewed and staged.
 - Production databases, research ledgers, logs, backups and unfinished testnet changes remain outside this intended commit.
 - Next milestone: independent forward ML shadow predictions, with no changes to active V1 trading.
+
+
+## Progress update - 2026-10-14: TRADE-price integrity
+
+### Objective
+Prevent anomalous streamed TRADE prices from contaminating the live
+watchlist or triggering incorrect paper-position exits.
+
+### Investigation
+- KAS exhibited repeated streamed TRADE observations around $0.048
+  while other observed prices were substantially lower.
+- Paper-position management previously consumed streamed TRADE prices
+  without checking them against independent market references.
+- Paper stop/target accounting may record threshold-price fills even
+  when observed prices have moved beyond those thresholds.
+- Historical paper P&L must not be treated as executable performance.
+
+### Implementation
+Branch: fix/stream-price-integrity
+
+Files:
+- sentinel_scanner.py
+- stream_price_validator.py
+- tests/test_stream_price_integrity.py
+- tests/test_stream_price_validator.py
+
+The TRADE validation gate:
+- Reads position_price_integrity and position_market_health from
+  sentinel_history.db using read-only SQLite access.
+- Requires matching symbol and market ID.
+- Requires healthy market data and VALID reference integrity.
+- Rejects stale, inconsistent, missing, or malformed references.
+- Requires sufficiently synchronized health and integrity timestamps.
+- Uses a maximum TRADE-to-bid/ask-midpoint deviation of 5%.
+- Allows validated prices to update the live watchlist and manage
+  paper positions.
+- Prevents rejected prices from performing those two operations.
+- Preserves raw TRADE observations and historical trade processing.
+- Logs blocked execution-price observations.
+- Does not change the independent MARK position monitor.
+
+### Validation
+- 11 automated regression and validator tests passed on 2026-10-14.
+- Rejection-path tests verify that blocked prices cannot update the
+  watchlist or manage paper positions.
+- Rejection-path tests also verify that observation recording and
+  historical processing continue.
+- Temporary SQLite tests passed for normal, anomalous, stale,
+  missing, and timestamp-inconsistent references.
+- Read-only validation using production SQLite records and the
+  scanner's actual health classifier succeeded for AAVE, SEI,
+  and TAO with synthetic midpoint prices.
+- No production database records or strategy risk settings were
+  intentionally changed during this work.
+
+### Deployment status
+- Source code modified on disk.
+- Running scanner has not been intentionally restarted to activate
+  the new gate.
+- Actual streamed TRADE-price compatibility remains unverified.
+- The 5% threshold is approved for this gate but has not yet been
+  calibrated against historical execution-price distributions.
+- Production activation remains pending.
+
+### Remaining safety work
+1. Verify actual streamed TRADE-price acceptance/rejection rates.
+2. Check market-ID ambiguity and duplicate-symbol mapping risks.
+3. Verify the running scanner uses the intended working directory
+   and database.
+4. Confirm no duplicate scanner workers or paper-position managers.
+5. Validate safe restart and rollback procedures.
+6. Review position exit-price accounting separately.
+7. Preserve existing MARK monitoring and research pipelines.
+
+### Process inventory observed on 2026-10-14
+- Universe Radar: universe_radar.py --continuous
+- Scanner: sentinel_scanner.py
+- Dashboard: dashboard.py
+- Scanner and dashboard each showed parent/child Python processes.
+  Do not assume these represent duplicate workers without checking.
+- No separately launched paper trader was identified in that
+  process snapshot.
+
+### Git preservation
+- Intended branch: fix/stream-price-integrity.
+- Do not stage unrelated modified testnet files.
+- Preserve ML experiments, historical collectors, databases,
+  backups, logs, research ledgers, and existing evidence.
+- Use explicit Git staging paths; never git add -A or git add .
+- Commit/push status for this update: PENDING.
+
+### Next-chat instructions
+Read SENTINEL_PROJECT_STATE.md and SENTINEL_RESTART.md first.
+Work ONE PowerShell command at a time and wait for output.
+Do not alter production strategy, risk parameters, database records,
+frozen H1 research, or independent MARK monitoring without approval.
+Do not enable live trading or deploy to Azure.
+Finish restart verification and outstanding safety checks before
+activating the patched scanner.

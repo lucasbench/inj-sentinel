@@ -2983,6 +2983,20 @@ def update_live_market_price(
         )
 
 
+def validate_streamed_trade_price(**kwargs):
+    """Read-only TRADE execution gate; independent of MARK monitoring."""
+    from stream_price_validator import (
+        validate_streamed_trade_price as validate_trade_price
+    )
+
+    return validate_trade_price(
+        db_path=DB_FILE,
+        health_classifier=classify_position_market_health,
+        max_deviation_pct=5.0,
+        **kwargs,
+    )
+
+
 def process_trade(trade):
 
     market_id = trade.get("marketId")
@@ -3023,20 +3037,37 @@ def process_trade(trade):
         price=price,
         price_source="TRADE",
     )
-    # Keep the live watchlist price fresh using
-    # the latest accepted streamed trade.
-    update_live_market_price(
-        market_id,
-        price
+    # Validate TRADE execution prices against the independent
+    # MARK health and top-of-book integrity records.
+    # Rejected prices remain in raw historical collection.
+    validation = validate_streamed_trade_price(
+        symbol=symbol,
+        market_id=market_id,
+        trade_price=price,
+        now=observed_at,
     )
 
-    # Independently supervise any open paper position
-    # for this symbol using the fresh streamed price.
-    management = update_live_paper_position(
-        symbol=symbol,
-        current_price=price,
-        price_updated_at=observed_at,
-    )
+    if validation["allowed"]:
+        update_live_market_price(
+            market_id,
+            price
+        )
+
+        management = update_live_paper_position(
+            symbol=symbol,
+            current_price=price,
+            price_updated_at=observed_at,
+        )
+    else:
+        management = None
+        db_logger.warning(
+            "TRADE execution blocked | symbol=%s | "
+            "market_id=%s | price=%s | reason=%s",
+            symbol,
+            market_id,
+            price,
+            validation["reason"],
+        )
 
     if management and management.get("closed"):
 
