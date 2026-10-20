@@ -119,4 +119,5 @@ def test_validated_trade_can_manage_position():
         symbol="KAS",
         current_price=0.039,
         price_updated_at=1000,
+        market_id="kas-market",
     )

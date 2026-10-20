@@ -82,6 +82,7 @@ def initialize_paper_trading_tables():
                 alert_id INTEGER NOT NULL UNIQUE,
 
                 symbol TEXT NOT NULL,
+                market_id TEXT,
                 direction TEXT NOT NULL,
 
                 opened_at INTEGER NOT NULL,
@@ -110,6 +111,19 @@ def initialize_paper_trading_tables():
                     REFERENCES alerts(id)
             )
         """)
+
+        # Additive migration for databases created before market_id.
+        columns = {
+            row[1]
+            for row in conn.execute(
+                "PRAGMA table_info(paper_trades)"
+            ).fetchall()
+        }
+
+        if "market_id" not in columns:
+            conn.execute(
+                "ALTER TABLE paper_trades ADD COLUMN market_id TEXT"
+            )
 
         conn.execute("""
             CREATE INDEX IF NOT EXISTS
@@ -578,6 +592,7 @@ def open_paper_trade(
 
         live_price = conn.execute("""
             SELECT
+                market_id,
                 mark_price,
                 updated_at
             FROM live_watchlist
@@ -593,6 +608,14 @@ def open_paper_trade(
             return {
                 "opened": False,
                 "reason": "live execution price unavailable",
+            }
+
+        entry_market_id = live_price["market_id"]
+
+        if not entry_market_id:
+            return {
+                "opened": False,
+                "reason": "live market ID unavailable",
             }
 
         execution_price = live_price["mark_price"]
@@ -729,6 +752,7 @@ def open_paper_trade(
                 INSERT INTO paper_trades (
                     alert_id,
                     symbol,
+                    market_id,
                     direction,
                     opened_at,
                     entry_price,
@@ -742,12 +766,13 @@ def open_paper_trade(
                     status
                 )
                 VALUES (
-                    ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?, 'OPEN'
                 )
             """, (
                 alert_id,
                 symbol,
+                entry_market_id,
                 direction,
                 int(time.time()),
                 proposal["entry_price"],
@@ -906,7 +931,8 @@ def update_paper_positions_from_price(
     symbol,
     current_price,
     price_source="TRADE",
-    price_updated_at=None
+    price_updated_at=None,
+    market_id=None
 ):
     """
     Evaluate all currently open paper positions for one symbol
@@ -922,6 +948,13 @@ def update_paper_positions_from_price(
     Position management is intentionally independent from
     strategy, Radar, and watchlist membership.
     """
+
+    if not market_id:
+        return {
+            "checked": 0,
+            "closed": 0,
+            "closed_trades": [],
+        }
 
     if not symbol:
         return {
@@ -974,10 +1007,12 @@ def update_paper_positions_from_price(
             SELECT *
             FROM paper_trades
             WHERE symbol = ?
+              AND market_id = ?
               AND status = 'OPEN'
             ORDER BY opened_at ASC
         """, (
             symbol,
+            market_id,
         )).fetchall()
 
         for trade in trades:
@@ -1045,6 +1080,7 @@ def update_paper_positions_from_price(
                     pnl_pct = ?
 
                 WHERE id = ?
+                  AND market_id = ?
                   AND status = 'OPEN'
             """, (
                 int(price_updated_at),
@@ -1052,7 +1088,8 @@ def update_paper_positions_from_price(
                 exit_reason,
                 pnl_amount,
                 pnl_pct,
-                trade["id"]
+                trade["id"],
+                market_id
             ))
 
             if cursor.rowcount != 1:
@@ -1083,7 +1120,8 @@ def update_paper_positions_from_price(
 def update_live_paper_position(
     symbol,
     current_price,
-    price_updated_at=None
+    price_updated_at=None,
+    market_id=None
 ):
     """
     Backward-compatible wrapper for streamed trade prices.
@@ -1094,6 +1132,7 @@ def update_live_paper_position(
         current_price=current_price,
         price_source="TRADE",
         price_updated_at=price_updated_at,
+        market_id=market_id,
     )
 
     if result["checked"] == 0:

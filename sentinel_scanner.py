@@ -947,13 +947,11 @@ def load_open_position_market_ids():
             rows = conn.execute("""
                 SELECT DISTINCT
                     pt.symbol,
-                    mp.market_id
+                    pt.market_id
                 FROM paper_trades pt
-                LEFT JOIN market_promotions mp
-                    ON mp.symbol = pt.symbol
                 WHERE pt.status = 'OPEN'
-                  AND mp.market_id IS NOT NULL
-                  AND mp.market_id != ''
+                  AND pt.market_id IS NOT NULL
+                  AND pt.market_id != ''
             """).fetchall()
 
         return {
@@ -984,103 +982,71 @@ def load_reference_price_markets():
             conn.row_factory = sqlite3.Row
 
             rows = conn.execute("""
-                WITH required_symbols AS (
-
-                    -- Current live watchlist
-                    SELECT DISTINCT symbol
+                WITH identified AS (
+                    SELECT symbol, market_id, ticker, 'WATCHLIST' AS source,
+                           0 AS priority, 0 AS last_seen
                     FROM live_watchlist
+                    WHERE market_id IS NOT NULL AND market_id != ''
 
-                    UNION
+                    UNION ALL
 
-                    -- Open paper positions
-                    SELECT DISTINCT symbol
+                    SELECT symbol, market_id, injective_ticker, 'HISTORICAL',
+                           1, COALESCE(last_seen, 0)
+                    FROM market_promotions
+                    WHERE promotion_state = 'PROMOTED'
+                      AND market_id IS NOT NULL AND market_id != ''
+
+                    UNION ALL
+
+                    SELECT symbol, market_id, symbol, 'HISTORICAL', 2, 0
                     FROM paper_trades
                     WHERE status = 'OPEN'
-
-                    UNION
-
-                    -- Events whose evaluation horizon
-                    -- is still currently recoverable.
+                      AND market_id IS NOT NULL AND market_id != ''
+                ),
+                pending_symbols AS (
                     SELECT DISTINCT symbol
                     FROM paper_events
-                    WHERE
-                        (
-                            price_5m IS NULL
-                            AND ? <= window_start + 600
-                        )
-                        OR
-                        (
-                            price_15m IS NULL
-                            AND ? <= window_start + 1200
-                        )
-                        OR
-                        (
-                            price_30m IS NULL
-                            AND ? <= window_start + 2100
-                        )
-                        OR
-                        (
-                            price_60m IS NULL
-                            AND ? <= window_start + 3900
-                        )
+                    WHERE (price_5m IS NULL AND ? <= window_start + 600)
+                       OR (price_15m IS NULL AND ? <= window_start + 1200)
+                       OR (price_30m IS NULL AND ? <= window_start + 2100)
+                       OR (price_60m IS NULL AND ? <= window_start + 3900)
                 ),
-
-                resolved AS (
-                    SELECT
-                        rs.symbol,
-
-                        COALESCE(
-                            lw.market_id,
-                            mp.market_id
-                        ) AS market_id,
-
-                        COALESCE(
-                            lw.ticker,
-                            mp.injective_ticker
-                        ) AS ticker,
-
-                        CASE
-                            WHEN lw.market_id IS NOT NULL
-                                THEN 'WATCHLIST'
-                            ELSE 'HISTORICAL'
-                        END AS source,
-
-                        ROW_NUMBER() OVER (
-                            PARTITION BY rs.symbol
-                            ORDER BY
-                                CASE
-                                    WHEN lw.market_id IS NOT NULL
-                                        THEN 0
-                                    ELSE 1
-                                END,
-                                mp.last_seen DESC,
-                                mp.rowid DESC
-                        ) AS rn
-
-                    FROM required_symbols rs
-
-                    LEFT JOIN live_watchlist lw
-                        ON lw.symbol = rs.symbol
-
-                    LEFT JOIN market_promotions mp
-                        ON mp.symbol = rs.symbol
-                       AND mp.market_id IS NOT NULL
-                       AND mp.market_id != ''
+                known_markets AS (
+                    SELECT symbol, market_id, ticker, source, priority, last_seen
+                    FROM identified
+                    UNION ALL
+                    SELECT symbol, market_id, injective_ticker, 'HISTORICAL',
+                           3, COALESCE(last_seen, 0)
+                    FROM market_promotions
+                    WHERE market_id IS NOT NULL AND market_id != ''
+                ),
+                unique_pending AS (
+                    SELECT km.symbol, MIN(km.market_id) AS market_id
+                    FROM known_markets km
+                    JOIN pending_symbols ps ON ps.symbol = km.symbol
+                    GROUP BY km.symbol
+                    HAVING COUNT(DISTINCT km.market_id) = 1
+                ),
+                candidates AS (
+                    SELECT * FROM identified
+                    UNION ALL
+                    SELECT km.*
+                    FROM known_markets km
+                    JOIN unique_pending up
+                      ON up.symbol = km.symbol AND up.market_id = km.market_id
+                ),
+                ranked AS (
+                    SELECT *,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY market_id
+                               ORDER BY priority, last_seen DESC
+                           ) AS rn
+                    FROM candidates
                 )
-
-                SELECT
-                    symbol,
-                    market_id,
-                    ticker,
-                    source
-
-                FROM resolved
-
+                SELECT symbol, market_id, ticker, source
+                FROM ranked
                 WHERE rn = 1
-                  AND market_id IS NOT NULL
-                  AND market_id != ''
-
-                ORDER BY symbol
+                ORDER BY symbol, market_id
             """, (
                 now,
                 now,
@@ -1089,7 +1055,8 @@ def load_reference_price_markets():
             )).fetchall()
 
         return {
-            row["symbol"]: {
+            row["market_id"]: {
+                "symbol": row["symbol"],
                 "market_id": row["market_id"],
                 "ticker": row["ticker"],
                 "source": row["source"],
@@ -1121,17 +1088,20 @@ def load_open_position_markets():
             rows = conn.execute("""
                 SELECT DISTINCT
                     pt.symbol,
-                    mp.market_id,
-                    mp.injective_ticker
+                    pt.market_id,
+                    COALESCE(
+                        lw.ticker,
+                        pt.symbol
+                    ) AS injective_ticker
 
                 FROM paper_trades pt
 
-                JOIN market_promotions mp
-                    ON mp.symbol = pt.symbol
+                LEFT JOIN live_watchlist lw
+                    ON lw.market_id = pt.market_id
 
                 WHERE pt.status = 'OPEN'
-                  AND mp.market_id IS NOT NULL
-                  AND mp.market_id != ''
+                  AND pt.market_id IS NOT NULL
+                  AND pt.market_id != ''
 
                 ORDER BY pt.symbol
             """).fetchall()
@@ -1498,7 +1468,10 @@ def process_paper_trading():
 
             skipped += 1
 
-    management = update_open_paper_trades()
+    # Legacy OHLC exits are disabled because market_windows
+    # are matched by symbol rather than exact market_id.
+    # Positions are managed through market-ID-aware TRADE/MARK paths.
+    management = {"closed_trades": [], "trades_closed": 0}
 
     for trade in management["closed_trades"]:
 
@@ -2244,11 +2217,8 @@ def sweep_position_market_health(
                 pmh.market_id
             FROM position_market_health pmh
 
-            INNER JOIN market_promotions mp
-                ON mp.market_id = pmh.market_id
-
             INNER JOIN paper_trades pt
-                ON pt.symbol = mp.symbol
+                ON pt.market_id = pmh.market_id
 
             WHERE pt.status = 'OPEN'
         """).fetchall()
@@ -2539,6 +2509,7 @@ async def position_market_monitor(network):
                                 current_price=mark_price,
                                 price_source="MARK",
                                 price_updated_at=price_time,
+                                market_id=market_id,
                             )
                         )
 
@@ -2672,76 +2643,166 @@ async def reference_price_monitor(network):
             recorded = 0
             failed = 0
 
-            for symbol, target in targets.items():
+            # Open positions retain their independent monitor.
+            open_market_ids = {
+                market["market_id"]
+                for market in load_open_position_markets()
+            }
 
-                market_id = target["market_id"]
+            semaphore = asyncio.Semaphore(5)
 
-                try:
+            async def process_reference_market(symbol, target):
+                nonlocal recorded, failed
 
-                    response = (
-                        await client.fetch_chain_derivative_market(
-                            market_id=market_id
-                        )
-                    )
+                async with semaphore:
+                    market_id = target["market_id"]
 
-                    market_data = response.get(
-                        "market",
-                        {}
-                    )
+                    try:
 
-                    mark_price_raw = market_data.get(
-                        "markPrice"
-                    )
-
-                    if mark_price_raw is None:
-                        raise ValueError(
-                            "markPrice missing from response"
-                        )
-
-                    mark_price = (
-                        int(mark_price_raw)
-                        / 10**18
-                    )
-
-                    if mark_price <= 0:
-                        raise ValueError(
-                            f"invalid mark price: {mark_price}"
+                        response = (
+                            await asyncio.wait_for(
+                                client.fetch_chain_derivative_market(
+                                    market_id=market_id
+                                ),
+                                timeout=10,
+                            )
                         )
 
-                    observed_at = int(time.time())
-
-                    inserted = (
-                        record_market_price_observation(
-                            symbol=symbol,
-                            observed_at=observed_at,
-                            price=mark_price,
-                            price_source="MARK",
+                        market_data = response.get(
+                            "market",
+                            {}
                         )
-                    )
 
-                    if inserted:
-                        recorded += 1
+                        mark_price_raw = market_data.get(
+                            "markPrice"
+                        )
 
-                    # Keep live-watchlist telemetry fresh
-                    # when this market is currently watched.
-                    if target["source"] == "WATCHLIST":
+                        if mark_price_raw is None:
+                            raise ValueError(
+                                "markPrice missing from response"
+                            )
 
-                        update_live_market_price(
+                        mark_price = (
+                            int(mark_price_raw)
+                            / 10**18
+                        )
+
+                        if mark_price <= 0:
+                            raise ValueError(
+                                f"invalid mark price: {mark_price}"
+                            )
+
+                        observed_at = int(time.time())
+
+                        inserted = (
+                            record_market_price_observation(
+                                symbol=symbol,
+                                observed_at=observed_at,
+                                price=mark_price,
+                                price_source="MARK",
+                            )
+                        )
+
+                        if inserted:
+                            recorded += 1
+
+                        # Refresh pre-entry references without touching
+                        # position execution or open-position monitoring.
+                        if market_id not in open_market_ids:
+
+                            if POSITION_PRICE_INTEGRITY_ENABLED:
+                                tob_response = (
+                                    await asyncio.wait_for(
+                                        client.fetch_derivative_mid_price_and_tob(
+                                            market_id=market_id
+                                        ),
+                                        timeout=10,
+                                    )
+                                )
+
+                                best_bid_raw = tob_response.get("bestBuyPrice")
+                                best_ask_raw = tob_response.get("bestSellPrice")
+
+                                if (
+                                    best_bid_raw is None
+                                    or best_ask_raw is None
+                                    or str(best_bid_raw).strip() == ""
+                                    or str(best_ask_raw).strip() == ""
+                                ):
+                                    raise ValueError("top-of-book unavailable: empty bid/ask")
+
+                                best_bid = int(best_bid_raw) / 10**18
+                                best_ask = int(best_ask_raw) / 10**18
+
+                                integrity = calculate_position_price_integrity(
+                                    mark_price,
+                                    best_bid,
+                                    best_ask,
+                                )
+
+                                record_position_price_integrity(
+                                    symbol=symbol,
+                                    market_id=market_id,
+                                    mark_price=mark_price,
+                                    best_bid=best_bid,
+                                    best_ask=best_ask,
+                                    result=integrity,
+                                    observed_at=observed_at,
+                                )
+
+                                record_position_mark_success(
+                                    symbol=symbol,
+                                    market_id=market_id,
+                                    mark_price=mark_price,
+                                    observed_at=observed_at,
+                                )
+
+                        # Keep live-watchlist telemetry fresh
+                        # when this market is currently watched.
+                        if target["source"] == "WATCHLIST":
+
+                            update_live_market_price(
+                                market_id,
+                                mark_price
+                            )
+
+                    except asyncio.CancelledError:
+                        raise
+
+                    except Exception as error:
+
+                        failed += 1
+
+                        if (
+                            market_id not in open_market_ids
+                            and POSITION_PRICE_INTEGRITY_ENABLED
+                        ):
+                            try:
+                                record_position_mark_failure(
+                                    symbol=symbol,
+                                    market_id=market_id,
+                                    error=error,
+                                )
+                            except Exception:
+                                db_logger.exception(
+                                    "Pre-entry health failure recording failed | "
+                                    "symbol=%s | market_id=%s",
+                                    symbol,
+                                    market_id,
+                                )
+
+                        db_logger.warning(
+                            "Reference price fetch failed | "
+                            "symbol=%s | market_id=%s | %s",
+                            symbol,
                             market_id,
-                            mark_price
+                            error,
                         )
 
-                except Exception as error:
-
-                    failed += 1
-
-                    db_logger.warning(
-                        "Reference price fetch failed | "
-                        "symbol=%s | market_id=%s | %s",
-                        symbol,
-                        market_id,
-                        error,
-                    )
+            await asyncio.gather(*(
+                process_reference_market(target['symbol'], target)
+                for symbol, target in targets.items()
+            ))
 
             db_logger.info(
                 "Reference price cycle completed | "
@@ -2768,7 +2829,8 @@ async def reference_price_monitor(network):
     finally:
 
         try:
-            await client.close()
+            await client.close_chain_channel()
+            await client.close_chain_stream_channel()
 
         except Exception as error:
 
@@ -3057,6 +3119,7 @@ def process_trade(trade):
             symbol=symbol,
             current_price=price,
             price_updated_at=observed_at,
+            market_id=market_id,
         )
     else:
         management = None
