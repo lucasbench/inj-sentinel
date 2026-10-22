@@ -60,3 +60,87 @@ Verify relevant implementation details before changing behavior.
 - Keep paper-trading and market-ID protections intact.
 - Expand Sentipedia with architecture, database schema, and component maps.
 - Preserve reproducible Git checkpoints.
+
+## ML Shadow Research - October 2026
+
+### Current architecture
+
+Sentinel has a research-only machine learning pipeline.
+
+- `strategy_lab/ml/train_shadow_v1.py` - trains the frozen shadow_v1 model.
+- `strategy_lab/ml/models/shadow_v1.joblib` - trained model artifact.
+- `strategy_lab/ml/models/shadow_v1_metadata.json` - model metadata and feature definitions.
+- `strategy_lab/ml/shadow/predictor.py` - generates predictions using recent market windows.
+- `strategy_lab/ml/shadow/evaluator.py` - evaluates predictions against subsequent MARK price observations.
+- `strategy_lab/ml/shadow/ml_shadow_research.db` - separate research database.
+- `strategy_lab/ml/run_ml_shadow.py` - runs predictor and evaluator sequentially.
+
+### Automated execution
+
+Windows Task Scheduler task: Sentinel-ML-Shadow
+
+- Runs every five minutes.
+- Uses the project's Python virtual environment.
+- Runs the predictor followed by the evaluator.
+- Uses a file lock to prevent overlapping runner executions.
+- Writes logs to `strategy_lab/ml/logs/ml_shadow.log`.
+- Reads the production SQLite database in read-only mode.
+- Writes prediction and evaluation results only to the ML research database.
+- Does not execute trades.
+- Uses Interactive logon and requires an active Windows login session.
+- Cannot execute while the computer is asleep.
+
+The scheduled task is local Windows configuration and is not automatically
+recreated by cloning the Git repository.
+
+### Model behavior
+
+The current model is shadow_v1, a Random Forest classifier.
+
+It predicts the direction of future market price movement using 14 features
+derived from market windows and prior market activity.
+
+The predictor records model probabilities and prediction timestamps.
+The evaluator records subsequent MARK price observations and forward returns.
+
+The model does not automatically retrain or update its parameters.
+Collecting outcomes is not equivalent to self-learning.
+
+### Known research limitations
+
+- No demonstrated positive trading expectancy.
+- Historical training labels use market-window-relative entry times.
+- Live shadow evaluations use prediction-time-relative entry prices.
+- Historical market-window persistence timestamps are unavailable.
+- Zero-trade market windows have missing price-change and buy-percentage fields.
+- MARK prices are not guaranteed executable trading prices.
+- Trading fees, slippage, and execution constraints require further validation.
+- Existing performance samples are small and should not be used to optimize
+  strategy thresholds without independent forward validation.
+
+### ML development rules
+
+1. Keep shadow_v1 frozen as a research baseline.
+2. Never enable live trading through ML research changes.
+3. Never modify the active paper-trading strategy without explicit approval.
+4. Use read-only connections when accessing the production database.
+5. Store ML research results separately from production trading data.
+6. Avoid training-label leakage and future-information contamination.
+7. Validate candidate models chronologically using unseen data.
+8. Do not promote models based solely on classification accuracy.
+9. Evaluate returns after realistic trading costs and against simple baselines.
+10. Review scheduled-task behavior and logs before changing automation.
+11. Do not commit SQLite databases, runtime logs, lock files, or generated
+    datasets without explicit review.
+12. Preserve existing model artifacts and reproducibility metadata.
+
+### Next ML milestones
+
+- Collect a larger forward prediction and outcome dataset.
+- Resolve training-label and prediction-time alignment.
+- Establish reliable feature-availability and missing-data handling.
+- Build an independently validated shadow_v2 candidate.
+- Develop controlled periodic retraining with model versioning.
+- Compare candidate models against shadow_v1 before promotion.
+- Keep all model improvements research-only until trading performance
+  and execution safety are demonstrated.

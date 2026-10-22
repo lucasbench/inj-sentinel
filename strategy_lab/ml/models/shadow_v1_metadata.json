@@ -1,0 +1,43 @@
+{
+  "model_version": "shadow_v1",
+  "model_file": "shadow_v1.joblib",
+  "dataset": "strategy_lab\\ml\\market_dataset_v4.csv",
+  "dataset_sha256": "3500bfb26bb553379441db6d1b72aefc606b0fe28ab2c871a8321012586aec7e",
+  "training_cutoff_utc": "2026-10-11T08:45:00+00:00",
+  "training_rows": 22385,
+  "training_first_window_utc": "2026-10-02T01:45:00+00:00",
+  "training_last_window_utc": "2026-10-11T08:25:00+00:00",
+  "positive_class_rate": 0.5003797185615367,
+  "features": [
+    "price_change_pct",
+    "price_range_pct",
+    "trade_count",
+    "quantity",
+    "notional",
+    "buy_pct",
+    "liquidations",
+    "previous_price_change_pct",
+    "previous_trade_count",
+    "previous_notional",
+    "rolling_3_price_change_pct",
+    "rolling_3_trade_count",
+    "rolling_3_notional",
+    "rolling_3_volatility"
+  ],
+  "target": "forward_return_15m_pct > 0",
+  "scikit_learn_version": "1.7.2",
+  "model_parameters": {
+    "n_estimators": 100,
+    "max_depth": 8,
+    "min_samples_leaf": 20,
+    "class_weight": "balanced",
+    "random_state": 42
+  },
+  "limitations": [
+    "Research-only model; not approved for trading",
+    "Historical window persistence times unavailable",
+    "MARK prices are not executable trade prices",
+    "Missing features imputed to zero with indicators",
+    "No evidence of positive trading expectancy yet"
+  ]
+}
