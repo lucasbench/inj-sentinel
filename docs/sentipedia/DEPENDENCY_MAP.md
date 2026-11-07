@@ -543,3 +543,26 @@ dependencies are not resolved.
 
 **Other imports:** `asyncio`, `pyinjective.async_client_v2`, `pyinjective.core.network`
 
+## `strategy_lab/v2/strategy_v2.py`
+
+**Internal imports:** None detected
+
+**Other imports:** None detected
+
+## `strategy_lab/v2/position_sizing.py`
+
+**Internal imports:** None detected
+
+**Other imports:** `math`
+
+## `strategy_lab/v2/exit_evaluator.py`
+
+**Internal imports:** None detected
+
+**Other imports:** `math`
+
+## `strategy_lab/v2/observer.py`
+
+**Internal imports:** `strategy_lab/v2/strategy_v2.py` (resolved via local script-directory import)
+
+**Other imports:** `datetime`, `json`, `pathlib`, `sqlite3`
