@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-10-20T02:03:49.587960+00:00",
+  "generated_at_utc": "2026-11-07 (V2 remote-source incremental refresh; other entries retain original crawl timestamps)",
   "repository": "inj-sentinel",
   "files": [
     {
@@ -51,8 +51,8 @@
       "error": null
     },
     {
-      "path": "anomaly_engine.py",
-      "category": "current_or_unverified",
+      "path": "anomaly_engine_before_readonly_fix.py",
+      "category": "historical",
       "imports": [
         "alert_engine",
         "paper_engine",
@@ -191,8 +191,8 @@
       "error": null
     },
     {
-      "path": "anomaly_engine_before_readonly_fix.py",
-      "category": "historical",
+      "path": "anomaly_engine.py",
+      "category": "current_or_unverified",
       "imports": [
         "alert_engine",
         "paper_engine",
@@ -451,89 +451,6 @@
       "error": null
     },
     {
-      "path": "dashboard.py",
-      "category": "current_or_unverified",
-      "imports": [
-        "alert_engine",
-        "anomaly_engine",
-        "datetime",
-        "decision_engine",
-        "flask",
-        "paper_trading",
-        "pathlib",
-        "sentinel_logging",
-        "sqlite3",
-        "time"
-      ],
-      "functions": [
-        {
-          "name": "get_connection",
-          "line": 3081,
-          "end_line": 3098,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "get_signal_performance",
-          "line": 3100,
-          "end_line": 3189,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "evaluate_journal_outcome",
-          "line": 3191,
-          "end_line": 3216,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "get_signal_journal",
-          "line": 3219,
-          "end_line": 3331,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "get_dashboard_data",
-          "line": 3333,
-          "end_line": 3496,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "get_current_trade_decisions",
-          "line": 3499,
-          "end_line": 3582,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "api_discovery_movers",
-          "line": 3586,
-          "end_line": 3679,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "api_status",
-          "line": 3684,
-          "end_line": 4049,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "dashboard",
-          "line": 4052,
-          "end_line": 4073,
-          "async": false,
-          "docstring": ""
-        }
-      ],
-      "classes": [],
-      "error": null
-    },
-    {
       "path": "dashboard_before_early_movers.py",
       "category": "historical",
       "imports": [
@@ -682,6 +599,89 @@
           "name": "dashboard",
           "line": 4048,
           "end_line": 4069,
+          "async": false,
+          "docstring": ""
+        }
+      ],
+      "classes": [],
+      "error": null
+    },
+    {
+      "path": "dashboard.py",
+      "category": "current_or_unverified",
+      "imports": [
+        "alert_engine",
+        "anomaly_engine",
+        "datetime",
+        "decision_engine",
+        "flask",
+        "paper_trading",
+        "pathlib",
+        "sentinel_logging",
+        "sqlite3",
+        "time"
+      ],
+      "functions": [
+        {
+          "name": "get_connection",
+          "line": 3081,
+          "end_line": 3098,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "get_signal_performance",
+          "line": 3100,
+          "end_line": 3189,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "evaluate_journal_outcome",
+          "line": 3191,
+          "end_line": 3216,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "get_signal_journal",
+          "line": 3219,
+          "end_line": 3331,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "get_dashboard_data",
+          "line": 3333,
+          "end_line": 3496,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "get_current_trade_decisions",
+          "line": 3499,
+          "end_line": 3582,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "api_discovery_movers",
+          "line": 3586,
+          "end_line": 3679,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "api_status",
+          "line": 3684,
+          "end_line": 4049,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "dashboard",
+          "line": 4052,
+          "end_line": 4073,
           "async": false,
           "docstring": ""
         }
@@ -1735,26 +1735,6 @@
       "error": null
     },
     {
-      "path": "sentinel_logging.py",
-      "category": "current_or_unverified",
-      "imports": [
-        "logging",
-        "logging.handlers",
-        "pathlib"
-      ],
-      "functions": [
-        {
-          "name": "setup_logger",
-          "line": 8,
-          "end_line": 40,
-          "async": false,
-          "docstring": ""
-        }
-      ],
-      "classes": [],
-      "error": null
-    },
-    {
       "path": "sentinel_logging_before_process_isolation.py",
       "category": "historical",
       "imports": [
@@ -1795,313 +1775,19 @@
       "error": null
     },
     {
-      "path": "sentinel_scanner.py",
+      "path": "sentinel_logging.py",
       "category": "current_or_unverified",
       "imports": [
-        "anomaly_engine",
-        "asyncio",
-        "collections",
-        "decision_engine",
-        "injective_quants",
-        "injective_quants.chain_stream",
-        "msvcrt",
-        "paper_engine",
-        "paper_trading",
-        "pathlib",
-        "pyinjective.async_client_v2",
-        "pyinjective.core.network",
-        "sentinel_logging",
-        "sqlite3",
-        "stream_price_validator",
-        "sys",
-        "time"
+        "logging",
+        "logging.handlers",
+        "pathlib"
       ],
       "functions": [
         {
-          "name": "save_live_watchlist",
-          "line": 96,
-          "end_line": 171,
+          "name": "setup_logger",
+          "line": 8,
+          "end_line": 40,
           "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "load_promoted_market_ids",
-          "line": 173,
-          "end_line": 203,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "wait_for_promotion_change",
-          "line": 205,
-          "end_line": 254,
-          "async": true,
-          "docstring": ""
-        },
-        {
-          "name": "acquire_single_instance_lock",
-          "line": 271,
-          "end_line": 316,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "release_single_instance_lock",
-          "line": 319,
-          "end_line": 350,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "initialize_database",
-          "line": 353,
-          "end_line": 406,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "update_heartbeat",
-          "line": 408,
-          "end_line": 446,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "migrate_database",
-          "line": 451,
-          "end_line": 598,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "validate_market_window",
-          "line": 600,
-          "end_line": 654,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "save_market_window",
-          "line": 659,
-          "end_line": 884,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "save_empty_market_window",
-          "line": 887,
-          "end_line": 928,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "load_open_position_market_ids",
-          "line": 936,
-          "end_line": 969,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "load_reference_price_markets",
-          "line": 971,
-          "end_line": 1074,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "load_open_position_markets",
-          "line": 1077,
-          "end_line": 1125,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "discover_markets",
-          "line": 1127,
-          "end_line": 1411,
-          "async": true,
-          "docstring": ""
-        },
-        {
-          "name": "process_database_window",
-          "line": 1415,
-          "end_line": 1416,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "process_paper_trading",
-          "line": 1419,
-          "end_line": 1503,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "initialize_position_market_health",
-          "line": 1505,
-          "end_line": 1543,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "initialize_position_price_integrity",
-          "line": 1545,
-          "end_line": 1616,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "calculate_position_price_integrity",
-          "line": 1618,
-          "end_line": 1686,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "evaluate_position_execution_gate",
-          "line": 1689,
-          "end_line": 1724,
-          "async": false,
-          "docstring": "Decide whether a market observation is trusted enough\nto manage an open paper position.\n\nThis function does not close positions.\nIt only returns an execution decision."
-        },
-        {
-          "name": "record_position_price_integrity",
-          "line": 1726,
-          "end_line": 1846,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "classify_position_market_health",
-          "line": 1849,
-          "end_line": 1926,
-          "async": false,
-          "docstring": "Classify position market-data health.\n\nThis function is deliberately policy-free:\nit reports data health but does not take\ntrading action."
-        },
-        {
-          "name": "refresh_position_market_health",
-          "line": 1928,
-          "end_line": 2015,
-          "async": false,
-          "docstring": "Recalculate and persist market-data health.\n\nhealth_changed_at changes only when the\nclassified health state actually changes."
-        },
-        {
-          "name": "record_position_mark_success",
-          "line": 2017,
-          "end_line": 2099,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "record_position_mark_failure",
-          "line": 2101,
-          "end_line": 2191,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "sweep_position_market_health",
-          "line": 2193,
-          "end_line": 2244,
-          "async": false,
-          "docstring": "Re-evaluate market-data health only for markets\nthat currently back an OPEN paper position.\n\nHistorical health rows are retained for telemetry,\nbut closed-position markets are not treated as\nactive risk."
-        },
-        {
-          "name": "position_market_monitor",
-          "line": 2246,
-          "end_line": 2601,
-          "async": true,
-          "docstring": "Independent market-data monitor for open paper positions.\n\nThis service is intentionally independent from:\n    - Universe Radar\n    - promotion state\n    - activity ranking\n    - ChainStream trade activity\n\nAn open position remains monitored until it is closed."
-        },
-        {
-          "name": "reference_price_monitor",
-          "line": 2603,
-          "end_line": 2841,
-          "async": true,
-          "docstring": "Lightweight independent mark-price collector for:\n\n    - current live-watchlist markets\n    - open paper-position markets\n    - symbols with recoverable pending evaluations\n\nThis monitor records reference prices only.\n\nIt does NOT:\n    - evaluate position health\n    - perform top-of-book integrity checks\n    - close positions\n    - generate signals\n    - open trades"
-        },
-        {
-          "name": "reference_price_monitor.process_reference_market",
-          "line": 2654,
-          "end_line": 2800,
-          "async": true,
-          "docstring": ""
-        },
-        {
-          "name": "database_window_clock",
-          "line": 2843,
-          "end_line": 3003,
-          "async": true,
-          "docstring": ""
-        },
-        {
-          "name": "update_live_market_price",
-          "line": 3008,
-          "end_line": 3045,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "validate_streamed_trade_price",
-          "line": 3048,
-          "end_line": 3059,
-          "async": false,
-          "docstring": "Read-only TRADE execution gate; independent of MARK monitoring."
-        },
-        {
-          "name": "process_trade",
-          "line": 3062,
-          "end_line": 3178,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "clean_old_trades",
-          "line": 3180,
-          "end_line": 3192,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "clean_old_trades",
-          "line": 3195,
-          "end_line": 3203,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "calculate_stats",
-          "line": 3210,
-          "end_line": 3273,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "calculate_score",
-          "line": 3280,
-          "end_line": 3320,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "print_dashboard",
-          "line": 3327,
-          "end_line": 3399,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "main",
-          "line": 3406,
-          "end_line": 3626,
-          "async": true,
-          "docstring": ""
-        },
-        {
-          "name": "main.callback",
-          "line": 3440,
-          "end_line": 3459,
-          "async": true,
           "docstring": ""
         }
       ],
@@ -2671,6 +2357,320 @@
       "error": null
     },
     {
+      "path": "sentinel_scanner.py",
+      "category": "current_or_unverified",
+      "imports": [
+        "anomaly_engine",
+        "asyncio",
+        "collections",
+        "decision_engine",
+        "injective_quants",
+        "injective_quants.chain_stream",
+        "msvcrt",
+        "paper_engine",
+        "paper_trading",
+        "pathlib",
+        "pyinjective.async_client_v2",
+        "pyinjective.core.network",
+        "sentinel_logging",
+        "sqlite3",
+        "stream_price_validator",
+        "sys",
+        "time"
+      ],
+      "functions": [
+        {
+          "name": "save_live_watchlist",
+          "line": 96,
+          "end_line": 171,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "load_promoted_market_ids",
+          "line": 173,
+          "end_line": 203,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "wait_for_promotion_change",
+          "line": 205,
+          "end_line": 254,
+          "async": true,
+          "docstring": ""
+        },
+        {
+          "name": "acquire_single_instance_lock",
+          "line": 271,
+          "end_line": 316,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "release_single_instance_lock",
+          "line": 319,
+          "end_line": 350,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "initialize_database",
+          "line": 353,
+          "end_line": 406,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "update_heartbeat",
+          "line": 408,
+          "end_line": 446,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "migrate_database",
+          "line": 451,
+          "end_line": 598,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "validate_market_window",
+          "line": 600,
+          "end_line": 654,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "save_market_window",
+          "line": 659,
+          "end_line": 884,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "save_empty_market_window",
+          "line": 887,
+          "end_line": 928,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "load_open_position_market_ids",
+          "line": 936,
+          "end_line": 969,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "load_reference_price_markets",
+          "line": 971,
+          "end_line": 1074,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "load_open_position_markets",
+          "line": 1077,
+          "end_line": 1125,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "discover_markets",
+          "line": 1127,
+          "end_line": 1411,
+          "async": true,
+          "docstring": ""
+        },
+        {
+          "name": "process_database_window",
+          "line": 1415,
+          "end_line": 1416,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "process_paper_trading",
+          "line": 1419,
+          "end_line": 1503,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "initialize_position_market_health",
+          "line": 1505,
+          "end_line": 1543,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "initialize_position_price_integrity",
+          "line": 1545,
+          "end_line": 1616,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "calculate_position_price_integrity",
+          "line": 1618,
+          "end_line": 1686,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "evaluate_position_execution_gate",
+          "line": 1689,
+          "end_line": 1724,
+          "async": false,
+          "docstring": "Decide whether a market observation is trusted enough\nto manage an open paper position.\n\nThis function does not close positions.\nIt only returns an execution decision."
+        },
+        {
+          "name": "record_position_price_integrity",
+          "line": 1726,
+          "end_line": 1846,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "classify_position_market_health",
+          "line": 1849,
+          "end_line": 1926,
+          "async": false,
+          "docstring": "Classify position market-data health.\n\nThis function is deliberately policy-free:\nit reports data health but does not take\ntrading action."
+        },
+        {
+          "name": "refresh_position_market_health",
+          "line": 1928,
+          "end_line": 2015,
+          "async": false,
+          "docstring": "Recalculate and persist market-data health.\n\nhealth_changed_at changes only when the\nclassified health state actually changes."
+        },
+        {
+          "name": "record_position_mark_success",
+          "line": 2017,
+          "end_line": 2099,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "record_position_mark_failure",
+          "line": 2101,
+          "end_line": 2191,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "sweep_position_market_health",
+          "line": 2193,
+          "end_line": 2244,
+          "async": false,
+          "docstring": "Re-evaluate market-data health only for markets\nthat currently back an OPEN paper position.\n\nHistorical health rows are retained for telemetry,\nbut closed-position markets are not treated as\nactive risk."
+        },
+        {
+          "name": "position_market_monitor",
+          "line": 2246,
+          "end_line": 2601,
+          "async": true,
+          "docstring": "Independent market-data monitor for open paper positions.\n\nThis service is intentionally independent from:\n    - Universe Radar\n    - promotion state\n    - activity ranking\n    - ChainStream trade activity\n\nAn open position remains monitored until it is closed."
+        },
+        {
+          "name": "reference_price_monitor",
+          "line": 2603,
+          "end_line": 2841,
+          "async": true,
+          "docstring": "Lightweight independent mark-price collector for:\n\n    - current live-watchlist markets\n    - open paper-position markets\n    - symbols with recoverable pending evaluations\n\nThis monitor records reference prices only.\n\nIt does NOT:\n    - evaluate position health\n    - perform top-of-book integrity checks\n    - close positions\n    - generate signals\n    - open trades"
+        },
+        {
+          "name": "reference_price_monitor.process_reference_market",
+          "line": 2654,
+          "end_line": 2800,
+          "async": true,
+          "docstring": ""
+        },
+        {
+          "name": "database_window_clock",
+          "line": 2843,
+          "end_line": 3003,
+          "async": true,
+          "docstring": ""
+        },
+        {
+          "name": "update_live_market_price",
+          "line": 3008,
+          "end_line": 3045,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "validate_streamed_trade_price",
+          "line": 3048,
+          "end_line": 3059,
+          "async": false,
+          "docstring": "Read-only TRADE execution gate; independent of MARK monitoring."
+        },
+        {
+          "name": "process_trade",
+          "line": 3062,
+          "end_line": 3178,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "clean_old_trades",
+          "line": 3180,
+          "end_line": 3192,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "clean_old_trades",
+          "line": 3195,
+          "end_line": 3203,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "calculate_stats",
+          "line": 3210,
+          "end_line": 3273,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "calculate_score",
+          "line": 3280,
+          "end_line": 3320,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "print_dashboard",
+          "line": 3327,
+          "end_line": 3399,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "main",
+          "line": 3406,
+          "end_line": 3626,
+          "async": true,
+          "docstring": ""
+        },
+        {
+          "name": "main.callback",
+          "line": 3440,
+          "end_line": 3459,
+          "async": true,
+          "docstring": ""
+        }
+      ],
+      "classes": [],
+      "error": null
+    },
+    {
       "path": "signal_analytics.py",
       "category": "current_or_unverified",
       "imports": [
@@ -2774,52 +2774,6 @@
       "error": null
     },
     {
-      "path": "strategy_lab/collectors/historical_trades.py",
-      "category": "current_or_unverified",
-      "imports": [
-        "asyncio",
-        "datetime",
-        "json",
-        "pathlib",
-        "pyinjective.client.model.pagination",
-        "pyinjective.core.network",
-        "pyinjective.indexer_client",
-        "sqlite3"
-      ],
-      "functions": [
-        {
-          "name": "utc_now",
-          "line": 19,
-          "end_line": 20,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "initialize",
-          "line": 23,
-          "end_line": 41,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "fetch",
-          "line": 44,
-          "end_line": 52,
-          "async": true,
-          "docstring": ""
-        },
-        {
-          "name": "main",
-          "line": 55,
-          "end_line": 197,
-          "async": true,
-          "docstring": ""
-        }
-      ],
-      "classes": [],
-      "error": null
-    },
-    {
       "path": "strategy_lab/collectors/historical_trades_before_resume.py",
       "category": "historical",
       "imports": [
@@ -2912,6 +2866,52 @@
       "error": null
     },
     {
+      "path": "strategy_lab/collectors/historical_trades.py",
+      "category": "current_or_unverified",
+      "imports": [
+        "asyncio",
+        "datetime",
+        "json",
+        "pathlib",
+        "pyinjective.client.model.pagination",
+        "pyinjective.core.network",
+        "pyinjective.indexer_client",
+        "sqlite3"
+      ],
+      "functions": [
+        {
+          "name": "utc_now",
+          "line": 19,
+          "end_line": 20,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "initialize",
+          "line": 23,
+          "end_line": 41,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "fetch",
+          "line": 44,
+          "end_line": 52,
+          "async": true,
+          "docstring": ""
+        },
+        {
+          "name": "main",
+          "line": 55,
+          "end_line": 197,
+          "async": true,
+          "docstring": ""
+        }
+      ],
+      "classes": [],
+      "error": null
+    },
+    {
       "path": "strategy_lab/collectors/inj_trades.py",
       "category": "current_or_unverified",
       "imports": [
@@ -2993,6 +2993,42 @@
       "error": null
     },
     {
+      "path": "strategy_lab/discovery/collect_discovery_v1_backup.py",
+      "category": "historical",
+      "imports": [
+        "datetime",
+        "pathlib",
+        "requests",
+        "sqlite3",
+        "time"
+      ],
+      "functions": [
+        {
+          "name": "initialize_database",
+          "line": 16,
+          "end_line": 38,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "fetch_assets",
+          "line": 41,
+          "end_line": 70,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "main",
+          "line": 73,
+          "end_line": 123,
+          "async": false,
+          "docstring": ""
+        }
+      ],
+      "classes": [],
+      "error": null
+    },
+    {
       "path": "strategy_lab/discovery/collect_discovery.py",
       "category": "current_or_unverified",
       "imports": [
@@ -3046,42 +3082,6 @@
           "name": "main",
           "line": 215,
           "end_line": 235,
-          "async": false,
-          "docstring": ""
-        }
-      ],
-      "classes": [],
-      "error": null
-    },
-    {
-      "path": "strategy_lab/discovery/collect_discovery_v1_backup.py",
-      "category": "historical",
-      "imports": [
-        "datetime",
-        "pathlib",
-        "requests",
-        "sqlite3",
-        "time"
-      ],
-      "functions": [
-        {
-          "name": "initialize_database",
-          "line": 16,
-          "end_line": 38,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "fetch_assets",
-          "line": 41,
-          "end_line": 70,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "main",
-          "line": 73,
-          "end_line": 123,
           "async": false,
           "docstring": ""
         }
@@ -3167,28 +3167,6 @@
       "error": null
     },
     {
-      "path": "strategy_lab/ml/dataset_builder.py",
-      "category": "current_or_unverified",
-      "imports": [
-        "bisect",
-        "collections",
-        "csv",
-        "pathlib",
-        "sqlite3"
-      ],
-      "functions": [
-        {
-          "name": "main",
-          "line": 12,
-          "end_line": 102,
-          "async": false,
-          "docstring": ""
-        }
-      ],
-      "classes": [],
-      "error": null
-    },
-    {
       "path": "strategy_lab/ml/dataset_builder_v2.py",
       "category": "current_or_unverified",
       "imports": [
@@ -3203,6 +3181,28 @@
           "name": "main",
           "line": 12,
           "end_line": 95,
+          "async": false,
+          "docstring": ""
+        }
+      ],
+      "classes": [],
+      "error": null
+    },
+    {
+      "path": "strategy_lab/ml/dataset_builder.py",
+      "category": "current_or_unverified",
+      "imports": [
+        "bisect",
+        "collections",
+        "csv",
+        "pathlib",
+        "sqlite3"
+      ],
+      "functions": [
+        {
+          "name": "main",
+          "line": 12,
+          "end_line": 102,
           "async": false,
           "docstring": ""
         }
@@ -3981,6 +3981,101 @@
       "error": null
     },
     {
+      "path": "strategy_lab/v2/exit_evaluator.py",
+      "category": "current_or_unverified",
+      "imports": [
+        "math"
+      ],
+      "functions": [
+        {
+          "name": "evaluate_v2_exit",
+          "line": 8,
+          "end_line": 87,
+          "async": false,
+          "docstring": ""
+        }
+      ],
+      "classes": [],
+      "error": null
+    },
+    {
+      "path": "strategy_lab/v2/observer.py",
+      "category": "current_or_unverified",
+      "imports": [
+        "datetime",
+        "json",
+        "pathlib",
+        "sqlite3",
+        "strategy_v2"
+      ],
+      "functions": [
+        {
+          "name": "load_checkpoint",
+          "line": 20,
+          "end_line": 61,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "connect_production_read_only",
+          "line": 62,
+          "end_line": 76,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "inspect_pending_alerts",
+          "line": 77,
+          "end_line": 120,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "preview_v2_signals",
+          "line": 121,
+          "end_line": 179,
+          "async": false,
+          "docstring": ""
+        }
+      ],
+      "classes": [],
+      "error": null
+    },
+    {
+      "path": "strategy_lab/v2/position_sizing.py",
+      "category": "current_or_unverified",
+      "imports": [
+        "math"
+      ],
+      "functions": [
+        {
+          "name": "calculate_v2_position",
+          "line": 6,
+          "end_line": 59,
+          "async": false,
+          "docstring": ""
+        }
+      ],
+      "classes": [],
+      "error": null
+    },
+    {
+      "path": "strategy_lab/v2/strategy_v2.py",
+      "category": "current_or_unverified",
+      "imports": [],
+      "functions": [
+        {
+          "name": "evaluate_signal",
+          "line": 12,
+          "end_line": 43,
+          "async": false,
+          "docstring": ""
+        }
+      ],
+      "classes": [],
+      "error": null
+    },
+    {
       "path": "stream_price_validator.py",
       "category": "current_or_unverified",
       "imports": [
@@ -4341,6 +4436,75 @@
       "error": null
     },
     {
+      "path": "universe_radar_backup.py",
+      "category": "historical",
+      "imports": [
+        "datetime",
+        "requests",
+        "statistics"
+      ],
+      "functions": [
+        {
+          "name": "fetch_market_page",
+          "line": 19,
+          "end_line": 38,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "fetch_universe",
+          "line": 41,
+          "end_line": 55,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "safe_abs",
+          "line": 58,
+          "end_line": 63,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "calculate_radar_score",
+          "line": 66,
+          "end_line": 119,
+          "async": false,
+          "docstring": "Temporary discovery score.\n\nIMPORTANT:\nThis is NOT Sentinel's anomaly score.\n\nIts only purpose is to rank markets for\nfurther investigation."
+        },
+        {
+          "name": "analyze_asset",
+          "line": 122,
+          "end_line": 168,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "pct",
+          "line": 171,
+          "end_line": 176,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "money",
+          "line": 179,
+          "end_line": 193,
+          "async": false,
+          "docstring": ""
+        },
+        {
+          "name": "main",
+          "line": 196,
+          "end_line": 307,
+          "async": false,
+          "docstring": ""
+        }
+      ],
+      "classes": [],
+      "error": null
+    },
+    {
       "path": "universe_radar.py",
       "category": "current_or_unverified",
       "imports": [
@@ -4436,75 +4600,6 @@
           "name": "main",
           "line": 552,
           "end_line": 560,
-          "async": false,
-          "docstring": ""
-        }
-      ],
-      "classes": [],
-      "error": null
-    },
-    {
-      "path": "universe_radar_backup.py",
-      "category": "historical",
-      "imports": [
-        "datetime",
-        "requests",
-        "statistics"
-      ],
-      "functions": [
-        {
-          "name": "fetch_market_page",
-          "line": 19,
-          "end_line": 38,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "fetch_universe",
-          "line": 41,
-          "end_line": 55,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "safe_abs",
-          "line": 58,
-          "end_line": 63,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "calculate_radar_score",
-          "line": 66,
-          "end_line": 119,
-          "async": false,
-          "docstring": "Temporary discovery score.\n\nIMPORTANT:\nThis is NOT Sentinel's anomaly score.\n\nIts only purpose is to rank markets for\nfurther investigation."
-        },
-        {
-          "name": "analyze_asset",
-          "line": 122,
-          "end_line": 168,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "pct",
-          "line": 171,
-          "end_line": 176,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "money",
-          "line": 179,
-          "end_line": 193,
-          "async": false,
-          "docstring": ""
-        },
-        {
-          "name": "main",
-          "line": 196,
-          "end_line": 307,
           "async": false,
           "docstring": ""
         }
