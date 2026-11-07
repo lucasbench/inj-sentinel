@@ -908,3 +908,29 @@ Categories are heuristic; `current_or_unverified` does not mean a file is active
 
 - async function `main` ? line 18
 
+## `strategy_lab/v2/strategy_v2.py`
+
+**Category:** current_or_unverified
+
+- function `evaluate_signal` — line 12
+
+## `strategy_lab/v2/position_sizing.py`
+
+**Category:** current_or_unverified
+
+- function `calculate_v2_position` — line 6
+
+## `strategy_lab/v2/exit_evaluator.py`
+
+**Category:** current_or_unverified
+
+- function `evaluate_v2_exit` — line 8
+
+## `strategy_lab/v2/observer.py`
+
+**Category:** current_or_unverified
+
+- function `load_checkpoint` — line 20
+- function `connect_production_read_only` — line 62
+- function `inspect_pending_alerts` — line 77
+- function `preview_v2_signals` — line 121
