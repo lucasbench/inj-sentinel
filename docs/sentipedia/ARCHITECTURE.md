@@ -123,3 +123,12 @@ For SQLite objects, see [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
 - `strategy_lab/collectors/historical_trades_before_resume.py`
 - `strategy_lab/discovery/collect_discovery_v1_backup.py`
 - `universe_radar_backup.py`
+
+## Sentinel V2 — research-only (verified remote source)
+
+- `strategy_lab/v2/strategy_v2.py` — 1 functions
+- `strategy_lab/v2/position_sizing.py` — 1 functions
+- `strategy_lab/v2/exit_evaluator.py` — 1 functions
+- `strategy_lab/v2/observer.py` — 4 functions
+
+See [V2_ARCHITECTURE.md](V2_ARCHITECTURE.md) and [V2_INTEGRATION_CHECKLIST.md](V2_INTEGRATION_CHECKLIST.md).
