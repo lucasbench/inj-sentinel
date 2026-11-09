@@ -8,6 +8,11 @@ DB_FILE = Path("sentinel_history.db")
 
 PAPER_ENTRY_MAX_PRICE_AGE_SECONDS = 30
 
+# initialize_paper_trading_tables() is called often
+# (every settings read); run the market_id migration and
+# backfill once per process.
+_market_id_migration_done = False
+
 
 def get_connection():
 
@@ -18,6 +23,8 @@ def get_connection():
 
 
 def initialize_paper_trading_tables():
+
+    global _market_id_migration_done
 
     with get_connection() as conn:
 
@@ -82,6 +89,7 @@ def initialize_paper_trading_tables():
                 alert_id INTEGER NOT NULL UNIQUE,
 
                 symbol TEXT NOT NULL,
+                market_id TEXT,
                 direction TEXT NOT NULL,
 
                 opened_at INTEGER NOT NULL,
@@ -123,7 +131,101 @@ def initialize_paper_trading_tables():
             ON paper_trades(symbol)
         """)
 
+        if not _market_id_migration_done:
+            migrate_paper_trade_market_ids(conn)
+
         conn.commit()
+
+    _market_id_migration_done = True
+
+
+def table_exists(conn, table_name):
+
+    return conn.execute("""
+        SELECT 1
+        FROM sqlite_master
+        WHERE type = 'table'
+          AND name = ?
+    """, (
+        table_name,
+    )).fetchone() is not None
+
+
+def migrate_paper_trade_market_ids(conn):
+    """
+    Positions are identified by their exact Injective
+    market_id, not by symbol.
+
+    Previously every position-monitoring query resolved a
+    position's market by joining on symbol to
+    market_promotions, which only holds Universe Radar
+    matches. Positions on markets never promoted (e.g.
+    core BTC/ETH/INJ/SOL) got no MARK monitoring or
+    pinning, and duplicate symbols could resolve to the
+    wrong market.
+
+    Additive and idempotent:
+        - adds the market_id column if missing
+        - fills market_id only for OPEN trades where it
+          is NULL (closed history is left untouched)
+    """
+
+    columns = {
+        row[1]
+        for row in conn.execute(
+            "PRAGMA table_info(paper_trades)"
+        ).fetchall()
+    }
+
+    if "market_id" not in columns:
+
+        conn.execute("""
+            ALTER TABLE paper_trades
+            ADD COLUMN market_id TEXT
+        """)
+
+    conn.execute("""
+        CREATE INDEX IF NOT EXISTS
+            idx_paper_trades_market_status
+        ON paper_trades(market_id, status)
+    """)
+
+    # Backfill from the market currently subscribed for
+    # the symbol first, then from the most recent
+    # promotion match.
+    if table_exists(conn, "live_watchlist"):
+
+        conn.execute("""
+            UPDATE paper_trades
+            SET market_id = (
+                SELECT lw.market_id
+                FROM live_watchlist lw
+                WHERE lw.symbol = paper_trades.symbol
+                  AND lw.market_id IS NOT NULL
+                  AND lw.market_id != ''
+                ORDER BY lw.updated_at DESC
+                LIMIT 1
+            )
+            WHERE status = 'OPEN'
+              AND (market_id IS NULL OR market_id = '')
+        """)
+
+    if table_exists(conn, "market_promotions"):
+
+        conn.execute("""
+            UPDATE paper_trades
+            SET market_id = (
+                SELECT mp.market_id
+                FROM market_promotions mp
+                WHERE mp.symbol = paper_trades.symbol
+                  AND mp.market_id IS NOT NULL
+                  AND mp.market_id != ''
+                ORDER BY mp.last_seen DESC
+                LIMIT 1
+            )
+            WHERE status = 'OPEN'
+              AND (market_id IS NULL OR market_id = '')
+        """)
 
 
 def get_paper_settings():
@@ -578,6 +680,7 @@ def open_paper_trade(
 
         live_price = conn.execute("""
             SELECT
+                market_id,
                 mark_price,
                 updated_at
             FROM live_watchlist
@@ -597,6 +700,14 @@ def open_paper_trade(
 
         execution_price = live_price["mark_price"]
         price_updated_at = live_price["updated_at"]
+        market_id = live_price["market_id"]
+
+        if not market_id:
+
+            return {
+                "opened": False,
+                "reason": "market id unavailable",
+            }
 
         if (
             execution_price is None
@@ -729,6 +840,7 @@ def open_paper_trade(
                 INSERT INTO paper_trades (
                     alert_id,
                     symbol,
+                    market_id,
                     direction,
                     opened_at,
                     entry_price,
@@ -742,12 +854,13 @@ def open_paper_trade(
                     status
                 )
                 VALUES (
-                    ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?, 'OPEN'
                 )
             """, (
                 alert_id,
                 symbol,
+                market_id,
                 direction,
                 int(time.time()),
                 proposal["entry_price"],
@@ -804,7 +917,13 @@ def get_open_paper_positions():
             FROM paper_trades pt
 
             LEFT JOIN live_watchlist lw
-                ON lw.symbol = pt.symbol
+                ON (
+                    lw.market_id = pt.market_id
+                    OR (
+                        pt.market_id IS NULL
+                        AND lw.symbol = pt.symbol
+                    )
+                )
 
             WHERE pt.status = 'OPEN'
 
@@ -1131,12 +1250,20 @@ def update_open_paper_trades():
 
             # Only inspect completed market windows
             # that occurred after this trade was opened.
+            #
+            # Use ONLY the price range built from trades
+            # that passed the TRADE-price integrity gate.
+            # Raw high/low can contain anomalous prints
+            # (e.g. the KAS ~$0.048 observations) and must
+            # not close positions. Windows with no validated
+            # trades are skipped; the MARK monitor still
+            # manages the position in that case.
             windows = conn.execute("""
                 SELECT
                     window_start,
                     window_end,
-                    high_price,
-                    low_price,
+                    validated_high_price AS high_price,
+                    validated_low_price AS low_price,
                     close_price
                 FROM market_windows
                 WHERE symbol = ?
