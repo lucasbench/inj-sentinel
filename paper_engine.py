@@ -6,6 +6,9 @@ DB_FILE = "sentinel_history.db"
 
 ANOMALY_THRESHOLD = 50
 
+# 60m horizon + MARK fallback window (600s) + margin.
+OUTCOME_RECOVERY_SECONDS = 3600 + 600 + 1800
+
 
 def initialize_paper_tables():
 
@@ -296,6 +299,21 @@ def find_future_price(
     # --------------------------------------------------
     # FALLBACK SOURCE: FRESH MARK-PRICE OBSERVATION
     # --------------------------------------------------
+    #
+    # The primary source above returns the CLOSE of the
+    # window starting at target_time, i.e. the price at
+    # about target_time + 300. The event's reference price
+    # is likewise the close of its own window
+    # (event_window + 300).
+    #
+    # The MARK fallback must therefore look at the same
+    # moment: target_time + 300 onwards. Previously it
+    # searched from target_time, which for the 5m horizon
+    # is the reference time itself, so quiet markets got
+    # ~0% "5m" returns instead of real outcomes.
+
+    mark_start = target_time + 300
+    mark_end = mark_start + 300
 
     row = conn.execute("""
         SELECT
@@ -312,8 +330,8 @@ def find_future_price(
         LIMIT 1
     """, (
         symbol,
-        target_time,
-        max_time
+        mark_start,
+        mark_end
     )).fetchone()
 
     if not row:
@@ -330,7 +348,18 @@ def update_event_outcomes():
         (60, "price_60m", "return_60m"),
     ]
 
-    with sqlite3.connect(DB_FILE) as conn:
+    # The latest data that can ever fill the 60m horizon
+    # is the MARK fallback window ending at
+    # window_start + 3600 + 600. Events older than that
+    # (plus margin) can no longer change, so they are not
+    # re-queried every cycle. Missing horizons on those
+    # events remain NULL and display as NO DATA.
+    recoverable_since = (
+        int(time.time())
+        - OUTCOME_RECOVERY_SECONDS
+    )
+
+    with sqlite3.connect(DB_FILE, timeout=10) as conn:
 
         events = conn.execute("""
             SELECT
@@ -339,7 +368,16 @@ def update_event_outcomes():
                 window_start,
                 reference_price
             FROM paper_events
-        """).fetchall()
+            WHERE window_start >= ?
+              AND (
+                  price_5m IS NULL
+                  OR price_15m IS NULL
+                  OR price_30m IS NULL
+                  OR price_60m IS NULL
+              )
+        """, (
+            recoverable_since,
+        )).fetchall()
 
         for (
             event_id,
