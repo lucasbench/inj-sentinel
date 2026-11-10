@@ -192,3 +192,38 @@ def test_scanner_paper_cycle_summary_has_all_keys():
         "open_trades_checked": 0,
         "closed": 0,
     }
+
+
+def _settings(risk_pct=0.5, stop_pct=1.0):
+    return {
+        "risk_per_trade_pct": risk_pct,
+        "stop_loss_pct": stop_pct,
+        "risk_reward_ratio": 2.0,
+    }
+
+
+def test_position_notional_capped_at_max_pct_of_equity():
+    proposal = paper_trading.build_live_execution_proposal(
+        direction="LONG",
+        execution_price=10.0,
+        settings=_settings(risk_pct=0.5, stop_pct=1.0),
+        portfolio={"current_equity": 500.0},
+    )
+    cap = 500.0 * paper_trading.PAPER_MAX_POSITION_NOTIONAL_PCT / 100
+    assert proposal["position_notional"] == pytest.approx(cap)
+    assert proposal["risk_amount"] == pytest.approx(cap * 0.01)
+    assert proposal["risk_pct"] == pytest.approx(cap * 0.01 / 500 * 100)
+    assert proposal["stop_price"] == pytest.approx(9.9)
+    assert proposal["target_price"] == pytest.approx(10.2)
+
+
+def test_position_below_cap_is_unchanged():
+    proposal = paper_trading.build_live_execution_proposal(
+        direction="SHORT",
+        execution_price=10.0,
+        settings=_settings(risk_pct=0.1, stop_pct=1.0),
+        portfolio={"current_equity": 500.0},
+    )
+    assert proposal["position_notional"] == pytest.approx(50.0)
+    assert proposal["risk_amount"] == pytest.approx(0.5)
+    assert proposal["risk_pct"] == pytest.approx(0.1)

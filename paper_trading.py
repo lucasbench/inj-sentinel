@@ -8,6 +8,12 @@ DB_FILE = Path("sentinel_history.db")
 
 PAPER_ENTRY_MAX_PRICE_AGE_SECONDS = 30
 
+# Maximum position notional as % of current equity.
+# Before 2026-11-10, sizing by stop distance alone made each
+# position 50% of equity (0.5% risk / 1% stop); trade 817
+# (PONS) gapped 36% through its stop and lost ~17% of equity.
+PAPER_MAX_POSITION_NOTIONAL_PCT = 20.0
+
 # ==========================================
 # ENTRY ORDER-BOOK GATE
 # ==========================================
@@ -546,6 +552,22 @@ def build_live_execution_proposal(
         risk_amount
         / stop_distance
     )
+
+    # Cap notional so a gap through the stop cannot cost
+    # more than a bounded share of equity. Risk is then
+    # whatever the capped size implies at the stop.
+    max_notional = (
+        account_balance
+        * PAPER_MAX_POSITION_NOTIONAL_PCT
+        / 100
+    )
+
+    if quantity * execution_price > max_notional:
+        quantity = max_notional / execution_price
+        risk_amount = quantity * stop_distance
+        risk_per_trade_pct = (
+            risk_amount / account_balance * 100
+        )
 
     target_distance = (
         stop_distance

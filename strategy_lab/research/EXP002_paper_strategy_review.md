@@ -46,5 +46,18 @@ figures exclude fees and spread, and fill stops at the stop level.
 - Direction filter (LONG-only losses): the evidence is consistent but small and not
   validated forward.
 - Fee deduction in recorded paper P&L (schema/dashboard semantics).
-- Manual resolution of trades 817 (PONS) and 981 (XAUT).
 - Exit policy when a held market's order book disappears.
+
+## Follow-up — 2026-11-10 (owner-approved)
+
+- **Manual close, one time:** after a verified `VACUUM INTO` backup
+  (`backups/sentinel_history_pre_manual_close_20261110T005020Z.db`), trade 817 PONS
+  was closed at mark 0.151824 (`MANUAL_CLOSE_NO_ORDER_BOOK`, −$84.30, −36.07%), and
+  trade 981 XAUT at its last mark 4105.18 (`MANUAL_CLOSE_MARKET_DELISTED`, −$0.11).
+- **Position-size cap:** paper position notional is capped at 20% of equity
+  (`PAPER_MAX_POSITION_NOTIONAL_PCT`). It was 50%: 0.5% risk on a 1% stop. At the
+  current settings, effective risk per trade is 0.2%.
+- **Alternative signals:** a 96-cell momentum/reversal grid (BTC/ETH/INJ/SOL,
+  39 days, net of fees and spread) found no robust edge. The two best cells are
+  frozen as forward-only research in `FC1_FROZEN_SPEC.md`. Across entry alignments
+  they average −0.13% and −0.05% per trade historically.
