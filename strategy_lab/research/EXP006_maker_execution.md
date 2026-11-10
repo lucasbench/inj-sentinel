@@ -77,8 +77,9 @@ savings by less than 1 bp.
 1. Use maker-first entries (rest 1–5 minutes, then cross) for any future
    strategy on BTC, ETH or INJ. Do not trade SOL or thinner markets.
 2. Restrict cost assumptions in research to the real fee (≈0) and
-   measured spreads. This applies to paper trading as well; the paper
-   engine's fee handling needs review before changing anything there.
+   measured spreads. The paper engine charges no fee at all, which now
+   turns out to be close to reality; only the EXP002 replay overstated
+   fees (by 0.1R per trade at a 1% stop, so ~−0.2R instead of ~−0.3R).
 3. The remaining candidate is still slow, low-turnover exposure on BTC
    and ETH (vol-targeted 60-day trend, OOS Sharpe ~0.2). It is modest,
    so it must be judged forward, not on more backtests.
