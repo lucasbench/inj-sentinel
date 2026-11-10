@@ -8,6 +8,109 @@ DB_FILE = Path("sentinel_history.db")
 
 PAPER_ENTRY_MAX_PRICE_AGE_SECONDS = 30
 
+# ==========================================
+# ENTRY ORDER-BOOK GATE
+# ==========================================
+#
+# Evidence (production DB, 2026-11-09 review):
+#   - Positions opened on markets without a usable order
+#     book (e.g. PONS, XAUT) could never be exited because
+#     the position execution gate correctly blocks exits
+#     when top-of-book is unavailable. They occupied
+#     portfolio slots and risk indefinitely.
+#   - Median pre-entry spread was ~0.4%. On a 1% stop that
+#     is ~0.4R of round-trip execution cost before fees,
+#     which paper entries at MARK do not account for.
+#
+# A new entry therefore requires a fresh VALID top-of-book
+# integrity reading for the exact market ID, with a spread
+# no wider than a fraction of the configured stop distance.
+# The gate fails closed when evidence is missing.
+
+PAPER_ENTRY_REQUIRE_BOOK_INTEGRITY = True
+PAPER_ENTRY_MAX_INTEGRITY_AGE_SECONDS = 90
+PAPER_ENTRY_MAX_SPREAD_STOP_FRACTION = 0.5
+
+
+def check_entry_book_integrity(
+    conn,
+    market_id,
+    stop_loss_pct,
+    now=None,
+):
+    """
+    Return (allowed, details) for a prospective entry on
+    market_id, based on the latest recorded top-of-book
+    integrity observation.
+    """
+
+    if not PAPER_ENTRY_REQUIRE_BOOK_INTEGRITY:
+        return True, {}
+
+    if now is None:
+        now = int(time.time())
+
+    try:
+        row = conn.execute("""
+            SELECT
+                integrity_status,
+                spread_pct,
+                observed_at
+            FROM position_price_integrity
+            WHERE market_id = ?
+        """, (
+            market_id,
+        )).fetchone()
+
+    except sqlite3.OperationalError:
+        row = None
+
+    if row is None:
+        return False, {
+            "reason": "entry book integrity unavailable",
+        }
+
+    status = row["integrity_status"]
+    spread_pct = row["spread_pct"]
+    observed_at = row["observed_at"]
+
+    if status != "VALID":
+        return False, {
+            "reason": "entry book integrity not valid",
+            "integrity_status": status,
+        }
+
+    if observed_at is None:
+        return False, {
+            "reason": "entry book integrity unavailable",
+        }
+
+    integrity_age = max(0, int(now) - int(observed_at))
+
+    if integrity_age > PAPER_ENTRY_MAX_INTEGRITY_AGE_SECONDS:
+        return False, {
+            "reason": "entry book integrity stale",
+            "integrity_age_seconds": integrity_age,
+        }
+
+    max_spread_pct = (
+        float(stop_loss_pct)
+        * PAPER_ENTRY_MAX_SPREAD_STOP_FRACTION
+    )
+
+    if spread_pct is None or float(spread_pct) > max_spread_pct:
+        return False, {
+            "reason": "entry spread too wide",
+            "spread_pct": spread_pct,
+            "max_spread_pct": max_spread_pct,
+        }
+
+    return True, {
+        "integrity_status": status,
+        "spread_pct": float(spread_pct),
+        "integrity_age_seconds": integrity_age,
+    }
+
 
 def get_connection():
 
@@ -651,6 +754,20 @@ def open_paper_trade(
                     PAPER_ENTRY_MAX_PRICE_AGE_SECONDS,
             }
 
+        book_allowed, book_details = check_entry_book_integrity(
+            conn,
+            market_id=entry_market_id,
+            stop_loss_pct=settings["stop_loss_pct"],
+            now=now,
+        )
+
+        if not book_allowed:
+
+            return {
+                "opened": False,
+                **book_details,
+            }
+
         proposal = build_live_execution_proposal(
             direction=direction,
             execution_price=execution_price,
@@ -1027,10 +1144,19 @@ def update_paper_positions_from_price(
             exit_price = None
             exit_reason = None
 
+            # Stops fill at the worse of the stop level and
+            # the observed trigger price: a price that has
+            # already gapped through the stop cannot be
+            # exited at the stop. Targets stay at the
+            # target level (no favourable slippage assumed).
+
             if trade["direction"] == "LONG":
 
                 if current_price <= trade["stop_price"]:
-                    exit_price = trade["stop_price"]
+                    exit_price = min(
+                        trade["stop_price"],
+                        current_price,
+                    )
                     exit_reason = (
                         f"{price_source}_STOP_LOSS"
                     )
@@ -1044,7 +1170,10 @@ def update_paper_positions_from_price(
             elif trade["direction"] == "SHORT":
 
                 if current_price >= trade["stop_price"]:
-                    exit_price = trade["stop_price"]
+                    exit_price = max(
+                        trade["stop_price"],
+                        current_price,
+                    )
                     exit_reason = (
                         f"{price_source}_STOP_LOSS"
                     )

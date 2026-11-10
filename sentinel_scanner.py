@@ -1471,7 +1471,11 @@ def process_paper_trading():
     # Legacy OHLC exits are disabled because market_windows
     # are matched by symbol rather than exact market_id.
     # Positions are managed through market-ID-aware TRADE/MARK paths.
-    management = {"closed_trades": [], "trades_closed": 0}
+    management = {
+        "closed_trades": [],
+        "trades_closed": 0,
+        "open_trades_checked": 0,
+    }
 
     for trade in management["closed_trades"]:
 
