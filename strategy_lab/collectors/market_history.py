@@ -33,6 +33,7 @@ DEFAULT_SINCE = "2021-01-01"
 OKX_URL = "https://www.okx.com/api/v5/market/history-candles"
 HL_URL = "https://api.hyperliquid.xyz/info"
 OKX_PAGE = 100
+OKX_BARS = {"1h": "1H", "1m": "1m"}
 HL_PAGE = 500
 HOUR_MS = 3_600_000
 REQUEST_PAUSE_SECONDS = 0.15
@@ -106,33 +107,34 @@ def parse_okx_candles(rows):
     return parsed
 
 
-def store_candles(conn, symbol, bars):
+def store_candles(conn, symbol, bars, interval="1h"):
     conn.executemany(
         """INSERT OR IGNORE INTO candles
-           VALUES ('OKX', ?, '1h', ?, ?, ?, ?, ?, ?, ?)""",
-        [(symbol, *bar) for bar in bars],
+           VALUES ('OKX', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        [(symbol, interval, *bar) for bar in bars],
     )
     conn.commit()
 
 
-def okx_page_backward(fetch, symbol, before_ms):
+def okx_page_backward(fetch, symbol, before_ms, interval="1h"):
     """Return bars strictly older than before_ms (newest first)."""
     data = fetch({
         "instId": f"{symbol}-USDT-SWAP",
-        "bar": "1H",
+        "bar": OKX_BARS[interval],
         "limit": OKX_PAGE,
         "after": before_ms,
     })
     return parse_okx_candles(data or [])
 
 
-def collect_okx_candles(conn, symbol, since_ms, fetch, now_ms=None):
+def collect_okx_candles(conn, symbol, since_ms, fetch, now_ms=None,
+                        interval="1h"):
     if now_ms is None:
         now_ms = int(time.time() * 1000)
     newest, oldest = conn.execute(
         """SELECT MAX(open_time), MIN(open_time) FROM candles
-           WHERE venue='OKX' AND symbol=? AND interval='1h'""",
-        (symbol,),
+           WHERE venue='OKX' AND symbol=? AND interval=?""",
+        (symbol, interval),
     ).fetchone()
 
     added = 0
@@ -140,10 +142,10 @@ def collect_okx_candles(conn, symbol, since_ms, fetch, now_ms=None):
     cursor = now_ms + HOUR_MS
     stop_at = newest if newest is not None else since_ms
     while True:
-        bars = okx_page_backward(fetch, symbol, cursor)
+        bars = okx_page_backward(fetch, symbol, cursor, interval)
         if not bars:
             break
-        store_candles(conn, symbol, bars)
+        store_candles(conn, symbol, bars, interval)
         added += len(bars)
         cursor = min(bar[0] for bar in bars)
         if cursor <= stop_at:
@@ -153,10 +155,10 @@ def collect_okx_candles(conn, symbol, since_ms, fetch, now_ms=None):
     if newest is not None:
         cursor = oldest
         while cursor > since_ms:
-            bars = okx_page_backward(fetch, symbol, cursor)
+            bars = okx_page_backward(fetch, symbol, cursor, interval)
             if not bars:
                 break
-            store_candles(conn, symbol, bars)
+            store_candles(conn, symbol, bars, interval)
             added += len(bars)
             cursor = min(bar[0] for bar in bars)
     return added
@@ -210,6 +212,8 @@ def main():
     parser.add_argument("--since", default=DEFAULT_SINCE,
                         help="UTC date YYYY-MM-DD")
     parser.add_argument("--db", default=str(DB_PATH))
+    parser.add_argument("--interval", choices=sorted(OKX_BARS), default="1h")
+    parser.add_argument("--no-funding", action="store_true")
     args = parser.parse_args()
 
     since_ms = int(datetime.strptime(args.since, "%Y-%m-%d")
@@ -231,8 +235,10 @@ def main():
     conn = connect(Path(args.db))
     for symbol in args.symbols:
         try:
-            candles = collect_okx_candles(conn, symbol, since_ms, okx_fetch)
-            funding = collect_hl_funding(conn, symbol, since_ms, hl_fetch)
+            candles = collect_okx_candles(conn, symbol, since_ms, okx_fetch,
+                                          interval=args.interval)
+            funding = 0 if args.no_funding else collect_hl_funding(
+                conn, symbol, since_ms, hl_fetch)
             print(f"{symbol}: +{candles} candles, +{funding} funding rows",
                   flush=True)
         except Exception as error:  # keep going with other symbols
