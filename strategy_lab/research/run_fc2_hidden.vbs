@@ -1,0 +1,8 @@
+' Runs the FC2-TREND evaluator without a console window (Task Scheduler).
+' Appends output to logs\fc2_trend.log. Research only: no orders.
+Set shell = CreateObject("WScript.Shell")
+root = "C:\Users\miche\inj-sentinel"
+command = "cmd.exe /c cd /d """ & root & """ && echo ==== %DATE% %TIME% >> logs\fc2_trend.log && " & _
+          ".venv\Scripts\python.exe strategy_lab\research\fc2_trend.py --update >> logs\fc2_trend.log 2>&1"
+exitCode = shell.Run(command, 0, True)
+WScript.Quit exitCode
