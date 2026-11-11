@@ -46,12 +46,28 @@ candidate (FC4) with its own forward record.
 
 All of these are git-ignored runtime data.
 
-## Gate to stage 2 (testnet) and stage 3 (small mainnet)
+## Stage 2: testnet mirror (from 2026-11-11)
+**Code:** `strategy_lab/carry/fc3_testnet.py`. It runs nightly right after the dry run and uses the dedicated testnet wallet.
+- **Spot leg:** real market orders on testnet INJ/USDT, 0.25 INJ (~1.2 test USDT). It buys when the dry run holds and sells when it exits.
+- **Perp leg:** testnet can't fill a realistic INJ short, for two reasons. Its INJ perp book trades about 40% below the mark price, and that market is margined in a USDC the faucet doesn't hand out. So each day the dry run holds, the bot places a post-only 0.1 TIA/USDT PERP sell inside the spread. It checks the order is resting, cancels it, and checks it's gone. The INJ perp order itself passed simulation up to the funds check.
+- **Hard limits**, checked before signing and again on the simulated transaction:
+  - testnet chain only, with the expected wallet;
+  - two whitelisted markets;
+  - at most 1.50 USD per order and 0.01 INJ gas;
+  - the emergency-stop file (`strategy_lab/testnet/secrets/TRADING_STOPPED`) blocks everything.
+- **Records:** results go to `strategy_lab/data/fc3_testnet_journal.jsonl`, and the position ledger to `fc3_testnet_state.json`.
+- **First runs on 2026-11-11:**
+  - Bought 0.25 INJ at 4.867.
+  - The TIA probe was placed, rested on the book, was cancelled, and was confirmed gone.
+
+**What testnet cannot show:** real fill quality, and how a real INJ short behaves under margin. Stage 3 at a tiny size is the first real test of both.
+
+## Gate to stage 3 (small mainnet)
 Review after **14 days** (2026-11-25). All of these must hold before stage 3:
 1. Every daily run completed, and the journal has no unexplained gaps.
 2. The book samples show a median round-trip cost (entry plus exit) below 0.5%, and no sample above 1.5%.
 3. Paper equity has not fallen more than 2% below its peak.
-4. Stage 2 testnet orders matched the planned orders in quantity, side and price limits.
+4. Every nightly stage 2 run followed the dry-run decision: the spot leg held or exited to match, the perp probe placed and cancelled cleanly, and nothing was blocked or errored without being explained.
 5. You explicitly approve stage 3, including the live amount.
 
 Positive returns over 14 days are **not** required. In a low-funding
