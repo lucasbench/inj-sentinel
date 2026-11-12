@@ -59,6 +59,10 @@ All of these are git-ignored runtime data.
 - **First runs on 2026-11-11:**
   - Bought 0.25 INJ at 4.867.
   - The TIA probe was placed, rested on the book, was cancelled, and was confirmed gone.
+- **2026-11-12 incident (explained):**
+  - The nightly probe was rejected in simulation, so nothing was sent. The testnet TIA bid had dropped to 4.99, which pulled the mid-price probe down to 11.02. Testnet's TIA mark price is 17.23, and the chain requires a short's margin to cover the gap to the mark. Half the notional ($0.55) wasn't enough.
+  - Fix: the probe now prices as high as the $1.50 cap allows inside the spread, and it posts the margin the chain's mark check needs (still capped at the order notional). The safety limits are unchanged.
+  - The same day's probe was then re-run and passed (txs BA0E6A55…, 11E211C2…).
 
 **What testnet cannot show:** real fill quality, and how a real INJ short behaves under margin. Stage 3 at a tiny size is the first real test of both.
 

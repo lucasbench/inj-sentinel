@@ -56,6 +56,7 @@ SPOT_PRICE_TICK = Decimal("0.001")
 PERP_PRICE_TICK = Decimal("0.001")
 TARGET_LEVERAGE = Decimal("2")
 GAS_MULTIPLIER = Decimal("1.3")
+MARGIN_BUFFER = Decimal("1.05")    # probe margin headroom over the chain's mark check
 INJ_DECIMALS = 18
 QUOTE_DECIMALS = 6
 
@@ -139,13 +140,24 @@ def spot_order_plan(held, ledger_qty, best_bid, best_ask):
 
 
 def probe_price(best_bid, best_ask, quantity=PERP_PROBE_QTY):
-    """Post-only SELL price that rests inside the spread: the mid, lowered if
-    needed to stay under 95% of the notional cap. None if that would not be
-    above the best bid (it would cross)."""
+    """Post-only SELL price that rests inside the spread: as high as possible
+    (one tick under the ask) but under 95% of the notional cap. A higher price
+    sits further from the bid and needs less margin against the mark price.
+    None if that would not be above the best bid (it would cross)."""
     bid, ask = Decimal(str(best_bid)), Decimal(str(best_ask))
-    price = min((bid + ask) / 2, MAX_ORDER_USDT * Decimal("0.95") / quantity)
+    price = min(ask - PERP_PRICE_TICK, MAX_ORDER_USDT * Decimal("0.95") / quantity)
     price = price.quantize(PERP_PRICE_TICK, rounding="ROUND_DOWN")
     return price if price > bid else None
+
+
+def probe_margin(price, mark, initial_margin_ratio, quantity=PERP_PROBE_QTY):
+    """Margin for the resting SELL. At least half the notional (2x), and enough
+    to pass the chain's sell check: margin >= qty * ((1 + IMR) * mark - price),
+    with a 5% buffer. The guard still refuses margin above the notional."""
+    price, mark, imr = Decimal(str(price)), Decimal(str(mark)), Decimal(str(initial_margin_ratio))
+    by_leverage = quantity * price / TARGET_LEVERAGE
+    by_mark = quantity * ((1 + imr) * mark - price) * MARGIN_BUFFER
+    return max(by_leverage, by_mark).quantize(Decimal("0.000001"), rounding="ROUND_UP")
 
 
 def load_ledger(path=STATE_PATH):
@@ -195,6 +207,13 @@ class Testnet:
         bid = Decimal(ob["buys"][0]["price"]) * scale if ob["buys"] else None
         ask = Decimal(ob["sells"][0]["price"]) * scale if ob["sells"] else None
         return bid, ask
+
+    async def perp_mark(self, market_id):
+        """Chain mark price and initial margin ratio (chain values are x1e18)."""
+        market = (await self.client.fetch_chain_derivative_market(market_id=market_id))["market"]
+        one = Decimal(10) ** 18
+        return (Decimal(market["markPrice"]) / one,
+                Decimal(market["market"]["initialMarginRatio"]) / one)
 
     async def _signed(self, message, gas, fee_amount):
         from pyinjective.transaction import Transaction
@@ -304,11 +323,15 @@ async def run(broadcast, journal=DRY_RUN_JOURNAL, state_path=STATE_PATH):
     elif price is None:
         leg["action"] = f"skipped: no room inside the testnet spread {perp_bid}/{perp_ask}"
     else:
-        margin = (PERP_PROBE_QTY * price / TARGET_LEVERAGE).quantize(Decimal("0.000001"), rounding="ROUND_UP")
         cid = uuid.uuid4().hex[:32]
         leg.update({"action": "limit SELL then cancel", "quantity": str(PERP_PROBE_QTY),
-                    "price": str(price), "margin": str(margin), "cid": cid})
+                    "price": str(price), "cid": cid})
         try:
+            mark, imr = await net.perp_mark(PERP_MARKET)
+            margin = probe_margin(price, mark, imr)
+            leg.update({"mark_price": str(mark), "margin": str(margin)})
+            if margin > PERP_PROBE_QTY * price:
+                raise Blocked(f"margin {margin} needed at mark {mark} is above the order notional")
             check_order(CHAIN_ID, EXPECTED_WALLET, PERP_MARKET, PERP_PROBE_QTY, price, margin)
             message = net.composer.msg_create_derivative_limit_order(
                 market_id=PERP_MARKET, sender=EXPECTED_WALLET, subaccount_id=net.subaccount,

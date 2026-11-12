@@ -63,15 +63,26 @@ def test_spot_plan_buys_to_target_and_sells_on_exit():
 
 
 def test_probe_rests_inside_spread_under_cap():
-    assert ft.probe_price(11.054, 17.056) == Decimal("14.055")     # mid
-    assert ft.probe_price(4.0, 30.0) == Decimal("14.250")          # capped: 0.95*1.50/0.1
+    assert ft.probe_price(11.054, 17.056) == Decimal("14.250")     # capped: 0.95*1.50/0.1
+    assert ft.probe_price(4.99, 12.0) == Decimal("11.999")         # one tick under the ask
     assert ft.probe_price(14.5, 30.0) is None                      # cap would cross the bid
-    price = ft.probe_price(11.054, 17.056)
-    assert price > Decimal("11.054")
+    price = ft.probe_price(4.99, 17.056)
+    assert price > Decimal("4.99")
+    margin = ft.probe_margin(price, Decimal("17.228"), Decimal("0.181818"))
     notional = ft.check_order("injective-888", W, ft.PERP_MARKET, ft.PERP_PROBE_QTY,
-                              price, ft.PERP_PROBE_QTY * price / 2,
-                              stop_file=Path("no-such-file"))
+                              price, margin, stop_file=Path("no-such-file"))
     assert notional <= Decimal("1.50")
+
+
+def test_probe_margin_passes_chain_mark_check():
+    # 2026-11-12: price 11.023 with margin 0.55115 failed at mark 17.228.
+    qty, imr, mark = ft.PERP_PROBE_QTY, Decimal("0.181818"), Decimal("17.228")
+    for price in (Decimal("11.023"), Decimal("14.250")):
+        margin = ft.probe_margin(price, mark, imr)
+        assert margin >= qty * price / 2
+        assert (margin + qty * price) / (qty * (1 + imr)) >= mark   # chain sell check
+    # far below mark, margin is bounded only by the guard (margin <= notional)
+    assert ft.probe_margin(Decimal("10"), mark, imr) == Decimal("1.087838")
 
 
 def test_simulated_quote_spend_ignores_gas():
