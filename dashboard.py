@@ -17,6 +17,10 @@ DB_FILE = Path("sentinel_history.db")
 
 app = Flask(__name__)
 
+import strategy_panels  # noqa: E402  (active strategies: FC3 carry, FC2 trend)
+
+strategy_panels.register(app)
+
 
 PAGE = """
 <!doctype html>
@@ -855,6 +859,15 @@ PAGE = """
 <div class="subtitle">
     Market Intelligence & Paper Signal Engine
 </div>
+
+{{ strategy_panels_html | safe }}
+
+<details class="retired-strategy">
+<summary>
+    RETIRED 2026-11-12 &middot; OLD ALERT STRATEGY &middot; no new trades
+    (no edge after costs, EXP002). The scanner still collects data, and open
+    positions run to their stop or target. Click to show.
+</summary>
 <!-- ==========================================
      PAPER PORTFOLIO
      ========================================== -->
@@ -1126,6 +1139,8 @@ PAGE = """
             </div>
 
         </div>
+
+</details>
 
 
         <!-- ==========================================
@@ -4053,6 +4068,7 @@ def dashboard():
 
         return render_template_string(
             PAGE,
+            strategy_panels_html=strategy_panels.PANEL_HTML,
             **data
         )
 

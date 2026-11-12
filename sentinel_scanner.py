@@ -83,6 +83,13 @@ POSITION_MAX_MARK_MID_DIVERGENCE_PCT = 1.0
 # and health is monitored but cannot close positions.
 POSITION_MARK_EXECUTION_ENABLED = True
 
+# Retired 2026-11-12 with the user's approval: the alert strategy had no
+# edge after costs (strategy_lab/research/EXP002_paper_strategy_review.md).
+# The scanner keeps collecting market data and alerts, and keeps managing
+# already-open paper positions to their stop or target, but opens no new
+# paper trades. The active strategies are FC3 carry and FC2 trend.
+OPEN_NEW_PAPER_TRADES = False
+
 # Sentinel will populate these automatically at startup
 MARKETS = {}
 MARKET_BY_ID = {}
@@ -1424,6 +1431,10 @@ def process_paper_trading():
     skipped = 0
 
     for decision in decisions:
+
+        if not OPEN_NEW_PAPER_TRADES:
+            skipped += 1
+            continue
 
         if (
             decision.get("decision")
