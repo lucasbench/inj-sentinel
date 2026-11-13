@@ -1948,8 +1948,8 @@ def record_position_price_integrity(
             market_id,
             symbol,
             float(mark_price),
-            float(best_bid),
-            float(best_ask),
+            float(best_bid) if best_bid is not None else None,
+            float(best_ask) if best_ask is not None else None,
             result.get("mid_price"),
             result.get("spread_pct"),
             result.get(
@@ -1960,7 +1960,8 @@ def record_position_price_integrity(
             observed_at,
             observed_at,
         ))
-        conn.execute("""
+        if best_bid is not None and best_ask is not None:
+            conn.execute("""
             INSERT INTO position_price_integrity_history (
                 market_id,
                 symbol,
@@ -1981,8 +1982,8 @@ def record_position_price_integrity(
             market_id,
             symbol,
             float(mark_price),
-            float(best_bid),
-            float(best_ask),
+            float(best_bid) if best_bid is not None else None,
+            float(best_ask) if best_ask is not None else None,
             result.get("mid_price"),
             result.get("spread_pct"),
             result.get(
@@ -2491,6 +2492,16 @@ async def position_market_monitor(network):
                         "status": "INTEGRITY_DISABLED",
                     }
 
+                    # MARK health is independent of order-book
+                    # availability, so record it before the
+                    # top-of-book fetch (which can fail).
+                    health_result = record_position_mark_success(
+                        symbol=symbol,
+                        market_id=market_id,
+                        mark_price=mark_price,
+                        observed_at=price_time,
+                    )
+
                     # ----------------------------------
                     # PRICE INTEGRITY
                     # ----------------------------------
@@ -2512,30 +2523,23 @@ async def position_market_monitor(network):
                         )
 
                         if (
-                            best_bid_raw is None
-                            or best_ask_raw is None
+                            best_bid_raw in (None, "")
+                            or best_ask_raw in (None, "")
                         ):
-                            raise ValueError(
-                                "top-of-book bid/ask missing"
-                            )
-
-                        best_bid = (
-                            int(best_bid_raw)
-                            / 10**18
-                        )
-
-                        best_ask = (
-                            int(best_ask_raw)
-                            / 10**18
-                        )
-
-                        integrity = (
-                            calculate_position_price_integrity(
+                            best_bid = None
+                            best_ask = None
+                            integrity = {
+                                "status": "INVALID",
+                                "reason": "top-of-book bid/ask unavailable",
+                            }
+                        else:
+                            best_bid = int(best_bid_raw) / 10**18
+                            best_ask = int(best_ask_raw) / 10**18
+                            integrity = calculate_position_price_integrity(
                                 mark_price,
                                 best_bid,
                                 best_ask,
                             )
-                        )
 
                         record_position_price_integrity(
                             symbol=symbol,
@@ -2565,13 +2569,6 @@ async def position_market_monitor(network):
                     # ----------------------------------
                     # RECORD MARKET-DATA HEALTH
                     # ----------------------------------
-
-                    health_result = record_position_mark_success(
-                        symbol=symbol,
-                        market_id=market_id,
-                        mark_price=mark_price,
-                        observed_at=price_time,
-                    )
 
                     record_market_price_observation(
                         symbol=symbol,
@@ -2768,6 +2765,14 @@ async def position_market_monitor(network):
                 error,
             )
 
+def record_reference_mark_failure(symbol, market_id, error):
+    record_position_mark_failure(
+        symbol=symbol,
+        market_id=market_id,
+        error=error,
+    )
+
+
 async def reference_price_monitor(network):
     """
     Lightweight independent mark-price collector for:
@@ -2874,56 +2879,92 @@ async def reference_price_monitor(network):
                         if inserted:
                             recorded += 1
 
+                        # MARK collection succeeds independently of TOB.
+                        if market_id not in open_market_ids:
+                            record_position_mark_success(
+                                symbol=symbol,
+                                market_id=market_id,
+                                mark_price=mark_price,
+                                observed_at=observed_at,
+                            )
+
                         # Refresh pre-entry references without touching
                         # position execution or open-position monitoring.
                         if market_id not in open_market_ids:
 
                             if POSITION_PRICE_INTEGRITY_ENABLED:
-                                tob_response = (
-                                    await asyncio.wait_for(
+                                try:
+                                    tob_response = await asyncio.wait_for(
                                         client.fetch_derivative_mid_price_and_tob(
                                             market_id=market_id
                                         ),
                                         timeout=10,
                                     )
-                                )
 
-                                best_bid_raw = tob_response.get("bestBuyPrice")
-                                best_ask_raw = tob_response.get("bestSellPrice")
+                                    best_bid_raw = tob_response.get("bestBuyPrice")
+                                    best_ask_raw = tob_response.get("bestSellPrice")
 
-                                if (
-                                    best_bid_raw is None
-                                    or best_ask_raw is None
-                                    or str(best_bid_raw).strip() == ""
-                                    or str(best_ask_raw).strip() == ""
-                                ):
-                                    raise ValueError("top-of-book unavailable: empty bid/ask")
+                                    if (
+                                        best_bid_raw is None
+                                        or best_ask_raw is None
+                                        or str(best_bid_raw).strip() == ""
+                                        or str(best_ask_raw).strip() == ""
+                                    ):
+                                        raise ValueError(
+                                            "top-of-book unavailable: empty bid/ask"
+                                        )
 
-                                best_bid = int(best_bid_raw) / 10**18
-                                best_ask = int(best_ask_raw) / 10**18
+                                    best_bid = int(best_bid_raw) / 10**18
+                                    best_ask = int(best_ask_raw) / 10**18
 
-                                integrity = calculate_position_price_integrity(
-                                    mark_price,
-                                    best_bid,
-                                    best_ask,
-                                )
+                                    integrity = calculate_position_price_integrity(
+                                        mark_price,
+                                        best_bid,
+                                        best_ask,
+                                    )
 
-                                record_position_price_integrity(
-                                    symbol=symbol,
-                                    market_id=market_id,
-                                    mark_price=mark_price,
-                                    best_bid=best_bid,
-                                    best_ask=best_ask,
-                                    result=integrity,
-                                    observed_at=observed_at,
-                                )
+                                    record_position_price_integrity(
+                                        symbol=symbol,
+                                        market_id=market_id,
+                                        mark_price=mark_price,
+                                        best_bid=best_bid,
+                                        best_ask=best_ask,
+                                        result=integrity,
+                                        observed_at=observed_at,
+                                    )
 
-                                record_position_mark_success(
-                                    symbol=symbol,
-                                    market_id=market_id,
-                                    mark_price=mark_price,
-                                    observed_at=observed_at,
-                                )
+                                except asyncio.CancelledError:
+                                    raise
+
+                                except Exception as tob_error:
+                                    db_logger.warning(
+                                        "Order-book integrity unavailable | "
+                                        "symbol=%s | market_id=%s | %s",
+                                        symbol,
+                                        market_id,
+                                        tob_error,
+                                    )
+
+                                    try:
+                                        record_position_price_integrity(
+                                            symbol=symbol,
+                                            market_id=market_id,
+                                            mark_price=mark_price,
+                                            best_bid=None,
+                                            best_ask=None,
+                                            result={
+                                                "status": "INVALID",
+                                                "reason": str(tob_error)[:1000],
+                                            },
+                                            observed_at=int(time.time()),
+                                        )
+                                    except Exception:
+                                        db_logger.exception(
+                                            "TOB integrity failure recording failed | "
+                                            "symbol=%s | market_id=%s",
+                                            symbol,
+                                            market_id,
+                                        )
 
                         # Keep live-watchlist telemetry fresh
                         # when this market is currently watched.
@@ -2946,7 +2987,7 @@ async def reference_price_monitor(network):
                             and POSITION_PRICE_INTEGRITY_ENABLED
                         ):
                             try:
-                                record_position_mark_failure(
+                                record_reference_mark_failure(
                                     symbol=symbol,
                                     market_id=market_id,
                                     error=error,

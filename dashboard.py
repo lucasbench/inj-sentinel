@@ -1,5 +1,9 @@
 import sqlite3
 import time
+import sentinel_logging
+
+sentinel_logging.LOG_FILE = sentinel_logging.LOG_DIR / "dashboard.log"
+
 from alert_engine import directional_return, evaluate_outcome
 from anomaly_engine import analyze_symbol
 from decision_engine import generate_trade_decisions
