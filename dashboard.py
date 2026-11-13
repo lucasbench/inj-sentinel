@@ -25,6 +25,10 @@ import about_page  # noqa: E402  (static /about page: description and marketing 
 
 about_page.register(app)
 
+import funding_panel  # noqa: E402  (read-only Injective vs Hyperliquid funding)
+
+funding_panel.register(app)
+
 
 PAGE = """
 <!doctype html>
@@ -866,6 +870,8 @@ PAGE = """
 </div>
 
 {{ strategy_panels_html | safe }}
+
+{{ funding_panel_html | safe }}
 
 <details class="retired-strategy">
 <summary>
@@ -4080,6 +4086,7 @@ def dashboard():
         return render_template_string(
             PAGE,
             strategy_panels_html=strategy_panels.PANEL_HTML,
+            funding_panel_html=funding_panel.PANEL_HTML,
             **data
         )
 

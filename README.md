@@ -18,10 +18,12 @@ money with real orders.
 | Dashboard | `dashboard.py` | Local web page on `127.0.0.1`. Shows the FC3 and FC2 panels, then the retired paper portfolio. |
 | FC3 carry (dry run) | `strategy_lab/carry/fc3_carry.py` | Once a day: decides whether to hold long INJ spot + short INJ perp to collect funding. Paper only, $500. |
 | FC3 testnet mirror | `strategy_lab/carry/fc3_testnet.py --broadcast` | Repeats the FC3 decision on testnet at about $1 per order. |
+| Funding comparison | dashboard panel, `funding_panel.py` | Read-only table of yearly funding rates on Injective and Hyperliquid, from collected data. Not a trading signal. |
 | FC2 trend (evaluator) | `strategy_lab/research/fc2_trend.py --update` | Once a day: 60-day trend on BTC and ETH, forward paper record. |
 
 The nightly Task Scheduler job (`strategy_lab/research/run_fc2_hidden.vbs`)
-runs FC2, the funding collector, FC3 and the testnet mirror in that order,
+runs FC2, the Injective and Hyperliquid funding collectors, FC3 and the
+testnet mirror in that order,
 with no console window. Logs go to `logs/`.
 
 ## Strategies

@@ -400,3 +400,15 @@ testnet mirror, and retired the alert strategy (2026-11-12). See
 - Three old scanner copies are still tracked.
 - `docs/sentipedia/` was generated before these changes and has not been
   regenerated.
+
+### Also added on 2026-11-13
+- Dashboard `/about` page (`about_page.py`): short description and
+  marketing plan. Logo in `assets/logo/`.
+- Dashboard funding comparison (`funding_panel.py`, `/api/funding`):
+  read-only yearly funding rates on Injective and Hyperliquid from
+  `market_history.db`. First step toward more than one venue; data only,
+  no execution.
+- The nightly job (`run_fc2_hidden.vbs`) now also collects Hyperliquid
+  funding for INJ, BNB and SUI (`market_history.py --no-candles`),
+  before FC3, logging to `logs/funding_compare.log`. BTC and ETH were
+  already collected by the FC2 step.
