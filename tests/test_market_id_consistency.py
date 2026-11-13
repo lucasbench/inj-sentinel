@@ -21,7 +21,8 @@ def load_actual_scanner_function(database_path):
     namespace = {
         "DB_FILE": database_path,
         "sqlite3": sqlite3,
-        "db_logger": SimpleNamespace(warning=lambda *args: None),
+        "db_logger": SimpleNamespace(
+            warning=lambda *args: None, error=lambda *args: None),
     }
 
     exec(compile(module, "sentinel_scanner.py", "exec"), namespace)

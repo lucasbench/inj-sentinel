@@ -1,7 +1,6 @@
 import asyncio
 import time
 import sqlite3
-import msvcrt
 import sys
 
 from sentinel_logging import setup_logger
@@ -278,6 +277,10 @@ CRYPTO_SYMBOLS = {
 def acquire_single_instance_lock():
     global _lock_handle
 
+    # Windows-only; imported here so the module can be
+    # imported by tests on other platforms.
+    import msvcrt
+
     _lock_handle = open(
         LOCK_FILE,
         "a+"
@@ -328,6 +331,8 @@ def release_single_instance_lock():
 
     if _lock_handle is None:
         return
+
+    import msvcrt
 
     try:
         _lock_handle.seek(0)
@@ -390,6 +395,10 @@ def initialize_database():
                 liquidations INTEGER NOT NULL,
                 long_liquidations INTEGER,
                 short_liquidations INTEGER,
+
+                validated_high_price REAL,
+                validated_low_price REAL,
+                validated_trade_count INTEGER,
 
                 UNIQUE(market_id, window_start)
             )
@@ -485,6 +494,11 @@ def migrate_database():
             "buy_pct": "REAL",
             "long_liquidations": "INTEGER",
             "short_liquidations": "INTEGER",
+            # Prices that passed the TRADE-price gate.
+            # Only these may manage paper positions.
+            "validated_high_price": "REAL",
+            "validated_low_price": "REAL",
+            "validated_trade_count": "INTEGER",
         }
 
         for column_name, column_type in directional_columns.items():
@@ -796,6 +810,32 @@ def save_market_window(symbol, window_start, window_trades):
         )
     )
 
+    # -------------------------
+    # VALIDATED PRICE RANGE
+    # -------------------------
+    #
+    # Raw OHLC above keeps every streamed trade for
+    # research. Position management may only use trades
+    # that passed the TRADE-price integrity gate.
+
+    validated_prices = [
+        trade["price"]
+        for trade in window_trades
+        if trade.get("price_validated") is True
+    ]
+
+    validated_high_price = (
+        max(validated_prices)
+        if validated_prices
+        else None
+    )
+
+    validated_low_price = (
+        min(validated_prices)
+        if validated_prices
+        else None
+    )
+
     window_end = (
         window_start + WINDOW_SECONDS
     )
@@ -834,7 +874,11 @@ def save_market_window(symbol, window_start, window_trades):
 
                     liquidations,
                     long_liquidations,
-                    short_liquidations
+                    short_liquidations,
+
+                    validated_high_price,
+                    validated_low_price,
+                    validated_trade_count
                 )
                 VALUES (
                     ?, ?, ?, ?,
@@ -842,6 +886,7 @@ def save_market_window(symbol, window_start, window_trades):
                     ?, ?,
                     ?, ?, ?,
                     ?, ?, ?, ?, ?,
+                    ?, ?, ?,
                     ?, ?, ?
                 )
             """, (
@@ -870,7 +915,11 @@ def save_market_window(symbol, window_start, window_trades):
 
                 liquidations,
                 long_liquidations,
-                short_liquidations
+                short_liquidations,
+
+                validated_high_price,
+                validated_low_price,
+                len(validated_prices),
             ))
 
             conn.commit()
@@ -900,7 +949,7 @@ def save_empty_market_window(symbol, window_start):
 
     window_end = window_start + WINDOW_SECONDS
 
-    with sqlite3.connect(DB_FILE) as conn:
+    with sqlite3.connect(DB_FILE, timeout=10) as conn:
 
         conn.execute("""
             INSERT OR IGNORE INTO market_windows (
@@ -979,6 +1028,8 @@ def load_open_position_market_ids():
 
             conn.row_factory = sqlite3.Row
 
+            # Positions carry their own market_id
+            # (see paper_trading.migrate_paper_trade_market_ids).
             rows = conn.execute("""
                 SELECT DISTINCT
                     pt.symbol,
@@ -1041,10 +1092,18 @@ def load_reference_price_markets():
                 pending_symbols AS (
                     SELECT DISTINCT symbol
                     FROM paper_events
-                    WHERE (price_5m IS NULL AND ? <= window_start + 600)
-                       OR (price_15m IS NULL AND ? <= window_start + 1200)
-                       OR (price_30m IS NULL AND ? <= window_start + 2100)
-                       OR (price_60m IS NULL AND ? <= window_start + 3900)
+                    -- Horizon m is measured from the event window's
+                    -- close (window_start + 300). The MARK fallback
+                    -- for horizon m reads observations in
+                    --   [window_start + m*60 + 300,
+                    --    window_start + m*60 + 600]
+                    -- (see paper_engine.find_future_price), so a
+                    -- horizon is recoverable until
+                    -- window_start + m*60 + 600.
+                    WHERE (price_5m IS NULL AND ? <= window_start + 900)
+                       OR (price_15m IS NULL AND ? <= window_start + 1500)
+                       OR (price_30m IS NULL AND ? <= window_start + 2400)
+                       OR (price_60m IS NULL AND ? <= window_start + 4200)
                 ),
                 known_markets AS (
                     SELECT symbol, market_id, ticker, source, priority, last_seen
@@ -1120,26 +1179,72 @@ def load_open_position_markets():
 
             conn.row_factory = sqlite3.Row
 
-            rows = conn.execute("""
-                SELECT DISTINCT
-                    pt.symbol,
-                    pt.market_id,
-                    COALESCE(
-                        lw.ticker,
-                        pt.symbol
-                    ) AS injective_ticker
+            # Independent of Universe Radar / promotion
+            # state: the position's own market_id is used.
+            #
+            # The watchlist only supplies a display ticker.
+            # Monitoring an open position must not depend
+            # on that table existing.
+            has_watchlist = conn.execute("""
+                SELECT 1
+                FROM sqlite_master
+                WHERE type = 'table'
+                  AND name = 'live_watchlist'
+            """).fetchone() is not None
 
-                FROM paper_trades pt
+            if has_watchlist:
 
-                LEFT JOIN live_watchlist lw
-                    ON lw.market_id = pt.market_id
+                rows = conn.execute("""
+                    SELECT DISTINCT
+                        pt.symbol,
+                        pt.market_id,
+                        COALESCE(
+                            lw.ticker,
+                            pt.symbol
+                        ) AS injective_ticker
 
-                WHERE pt.status = 'OPEN'
-                  AND pt.market_id IS NOT NULL
-                  AND pt.market_id != ''
+                    FROM paper_trades pt
 
-                ORDER BY pt.symbol
-            """).fetchall()
+                    LEFT JOIN live_watchlist lw
+                        ON lw.market_id = pt.market_id
+
+                    WHERE pt.status = 'OPEN'
+                      AND pt.market_id IS NOT NULL
+                      AND pt.market_id != ''
+
+                    ORDER BY pt.symbol
+                """).fetchall()
+
+            else:
+
+                rows = conn.execute("""
+                    SELECT DISTINCT
+                        pt.symbol,
+                        pt.market_id,
+                        pt.symbol AS injective_ticker
+
+                    FROM paper_trades pt
+
+                    WHERE pt.status = 'OPEN'
+                      AND pt.market_id IS NOT NULL
+                      AND pt.market_id != ''
+
+                    ORDER BY pt.symbol
+                """).fetchall()
+
+            unmapped = conn.execute("""
+                SELECT COUNT(*)
+                FROM paper_trades
+                WHERE status = 'OPEN'
+                  AND (market_id IS NULL OR market_id = '')
+            """).fetchone()[0]
+
+        if unmapped:
+            db_logger.error(
+                "Open paper positions without market_id "
+                "cannot be MARK-monitored | count=%s",
+                unmapped,
+            )
 
         return [
             {
@@ -2136,7 +2241,8 @@ def record_position_mark_success(
         ))
 
         conn.commit()
-    refresh_position_market_health(
+
+    return refresh_position_market_health(
         market_id,
         evaluated_at=observed_at,
     )
@@ -2378,6 +2484,13 @@ async def position_market_monitor(network):
 
                     price_time = int(time.time())
 
+                    # Fail closed if integrity checking is
+                    # switched off: the execution gate below
+                    # requires a VALID integrity status.
+                    integrity = {
+                        "status": "INTEGRITY_DISABLED",
+                    }
+
                     # ----------------------------------
                     # PRICE INTEGRITY
                     # ----------------------------------
@@ -2453,7 +2566,7 @@ async def position_market_monitor(network):
                     # RECORD MARKET-DATA HEALTH
                     # ----------------------------------
 
-                    record_position_mark_success(
+                    health_result = record_position_mark_success(
                         symbol=symbol,
                         market_id=market_id,
                         mark_price=mark_price,
@@ -2498,10 +2611,22 @@ async def position_market_monitor(network):
                     #
                     # Health/integrity failures fail closed.
 
-                    health_status = classify_position_market_health(
-                        last_success_at=price_time,
-                        consecutive_failures=0,
-                        now=price_time,
+                    # Use the health status actually persisted
+                    # in position_market_health. The previous
+                    # code classified synthetic inputs
+                    # (fresh success, zero failures), which
+                    # could only ever return HEALTHY.
+                    #
+                    # Note: right after a successful poll the
+                    # stored status is normally HEALTHY too;
+                    # the substantive protection for this
+                    # path is the integrity check. Reading the
+                    # stored row makes the gate truthful and
+                    # fail-closed if the row is missing.
+                    health_status = (
+                        health_result["new_status"]
+                        if health_result
+                        else "UNKNOWN"
                     )
 
                     integrity_status = integrity.get(
@@ -2883,6 +3008,131 @@ async def reference_price_monitor(network):
                 error,
             )
 
+async def supervise_task(name, factory, restart_delay=5):
+    """
+    Keep a background coroutine running.
+
+    asyncio tasks that raise are otherwise lost silently:
+    the exception is only reported when the task is garbage
+    collected, while the rest of the scanner keeps running
+    and the stream heartbeat still reports ONLINE.
+    """
+
+    while True:
+
+        try:
+            await factory()
+
+            db_logger.error(
+                "Background task exited unexpectedly | "
+                "task=%s | restarting in %ss",
+                name,
+                restart_delay,
+            )
+
+        except asyncio.CancelledError:
+            raise
+
+        except Exception as error:
+
+            db_logger.exception(
+                "Background task crashed | task=%s | %s | "
+                "restarting in %ss",
+                name,
+                error,
+                restart_delay,
+            )
+
+            print(
+                f"WARNING: background task {name} crashed "
+                f"({error}). Restarting in {restart_delay}s."
+            )
+
+        update_heartbeat(
+            component=name,
+            status="RESTARTING",
+            details="Background task crashed or exited; restarting",
+        )
+
+        await asyncio.sleep(restart_delay)
+
+
+def persist_completed_windows(completed_window):
+    """
+    Save one completed window for every subscribed market.
+
+    A failure for one market must not prevent the other
+    markets, anomaly processing or paper trading from running.
+    Returns the number of markets that failed to save.
+    """
+
+    failures = 0
+
+    for symbol in list(MARKETS):
+
+        window_trades = database_windows.get(
+            symbol,
+            []
+        )
+
+        completed_trades = [
+            trade
+            for trade in window_trades
+            if (
+                completed_window
+                <= trade["timestamp"]
+                < completed_window + WINDOW_SECONDS
+            )
+        ]
+
+        try:
+
+            if completed_trades:
+
+                saved = save_market_window(
+                    symbol,
+                    completed_window,
+                    completed_trades
+                )
+
+                if not saved:
+                    failures += 1
+
+            else:
+
+                save_empty_market_window(
+                    symbol,
+                    completed_window
+                )
+
+        except Exception as error:
+
+            failures += 1
+
+            db_logger.exception(
+                "Window save failed | symbol=%s | "
+                "window=%s | %s",
+                symbol,
+                completed_window,
+                error,
+            )
+
+        # Keep only trades belonging to future windows.
+        # Done even after a failed save so the buffer
+        # cannot grow without bound.
+        database_windows[symbol] = [
+            trade
+            for trade in window_trades
+            if (
+                trade["timestamp"]
+                >= completed_window
+                + WINDOW_SECONDS
+            )
+        ]
+
+    return failures
+
+
 async def database_window_clock():
 
     while True:
@@ -2915,55 +3165,22 @@ async def database_window_clock():
             "5-minute market window..."
         )
 
-        for symbol in MARKETS:
-
-            window_trades = database_windows.get(
-                symbol,
-                []
-            )
-
-            completed_trades = [
-                trade
-                for trade in window_trades
-                if (
-                    completed_window
-                    <= trade["timestamp"]
-                    < completed_window + WINDOW_SECONDS
-                )
-            ]
-
-            if completed_trades:
-
-                save_market_window(
-                    symbol,
-                    completed_window,
-                    completed_trades
-                )
-
-            else:
-
-                save_empty_market_window(
-                    symbol,
-                    completed_window
-                )
-
-            # Keep only trades belonging to
-            # future windows.
-            database_windows[symbol] = [
-                trade
-                for trade in window_trades
-                if (
-                    trade["timestamp"]
-                    >= completed_window
-                    + WINDOW_SECONDS
-                )
-            ]
+        save_failures = persist_completed_windows(
+            completed_window
+        )
 
         print(
             f"Saved window for "
+            f"{len(MARKETS) - save_failures}/"
             f"{len(MARKETS)} markets."
         )
 
+        cycle_errors = []
+
+        if save_failures:
+            cycle_errors.append(
+                f"window save failures={save_failures}"
+            )
 
         try:
 
@@ -2989,6 +3206,8 @@ async def database_window_clock():
 
         except Exception as error:
 
+            cycle_errors.append("anomaly processing")
+
             db_logger.exception(
                 "Anomaly processing failed: %s",
                 error
@@ -3007,12 +3226,17 @@ async def database_window_clock():
                 "Paper event outcomes updated."
             )
 
-        except sqlite3.Error as error:
+        except Exception as error:
 
-            db_logger.warning(
+            # Previously only sqlite3.Error was caught here;
+            # any other exception escaped and killed this task.
+            cycle_errors.append("outcome update")
+
+            db_logger.exception(
                 "Paper outcome update failed: %s",
                 error
             )
+
         try:
 
             paper_summary = process_paper_trading()
@@ -3035,6 +3259,8 @@ async def database_window_clock():
 
         except Exception as error:
 
+            cycle_errors.append("paper trading")
+
             db_logger.exception(
                 "Paper trading cycle failed: %s",
                 error
@@ -3044,6 +3270,24 @@ async def database_window_clock():
                 "WARNING: Paper trading cycle failed. "
                 "Scanner will continue."
             )
+
+        # Independent liveness signal for the window
+        # pipeline. The stream heartbeat ("scanner")
+        # only proves trades are arriving.
+        update_heartbeat(
+            component="window_clock",
+            status="DEGRADED" if cycle_errors else "ONLINE",
+            details=(
+                f"window={completed_window}"
+                + (
+                    " | errors: " + ", ".join(cycle_errors)
+                    if cycle_errors
+                    else ""
+                )
+            ),
+        )
+
+
 # ==========================================
 # TRADE PROCESSING
 # ==========================================
@@ -3206,6 +3450,9 @@ def process_trade(trade):
         "is_buy": trade.get("isBuy", False),
         "is_long": position_delta.get("isLong"),
         "liquidation": trade.get("isLiquidation", False),
+        # Whether this price passed the TRADE-price gate.
+        # Candle-based position exits use only these.
+        "price_validated": bool(validation.get("allowed")),
     }
 
     # Add trade to live rolling window
@@ -3445,17 +3692,29 @@ async def main():
 
     await discover_markets(network)
 
-    asyncio.create_task(
-        database_window_clock()
-    )
-
-    asyncio.create_task(
-        reference_price_monitor(network)
-    )
-
-    asyncio.create_task(
-        position_market_monitor(network)
-    )
+    # Keep references so tasks are not garbage collected,
+    # and supervise them so a crash restarts the task
+    # instead of silently stopping it.
+    background_tasks = [
+        asyncio.create_task(
+            supervise_task(
+                "window_clock",
+                database_window_clock,
+            )
+        ),
+        asyncio.create_task(
+            supervise_task(
+                "reference_price_monitor",
+                lambda: reference_price_monitor(network),
+            )
+        ),
+        asyncio.create_task(
+            supervise_task(
+                "position_market_monitor",
+                lambda: position_market_monitor(network),
+            )
+        ),
+    ]
 
     print("Sentinel Multi-Market Scanner")
     print(
