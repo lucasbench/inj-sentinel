@@ -41,6 +41,8 @@ def fc3_status(state_path=None, journal_path=None, testnet_journal_path=None):
     b = fr.paper_breakdown(state, last["equity"])
     mid = (last["spot_bid"] + last["spot_ask"]) / 2
     held = state.perp_qty > 0
+    # The signal is missing when a funding day is incomplete.
+    signal = last.get("signal_apr")
     testnet = _journal(testnet_journal_path or ft.JOURNAL_PATH)
     tn_last = next((r for r in reversed(testnet) if r.get("broadcast")), None)
     tn_problem = None
@@ -58,9 +60,9 @@ def fc3_status(state_path=None, journal_path=None, testnet_journal_path=None):
         "costs": b["trading_cost"] + b["fees"],
         "income": b["income"],
         "price_gap": b["price_gap"],
-        "signal_apr": last["signal_apr"],
+        "signal_apr": signal,
         "position_usd": state.spot_qty * mid if held else 0.0,
-        "per_day": state.perp_qty * mid * last["signal_apr"] / 365 if held else 0.0,
+        "per_day": state.perp_qty * mid * signal / 365 if held and signal is not None else 0.0,
         "leverage": last["leverage"],
         "liquidation_price": last["liquidation_price"] if held else None,
         "days": len(journal),
@@ -184,6 +186,7 @@ PANEL_HTML = r"""
 <script>
 (function () {
     const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
     const usd = (x) => (x < 0 ? "-$" : "+$") + Math.abs(x).toFixed(2);
     const tone = (el, x) => {
         el.classList.remove("portfolio-positive", "portfolio-negative");
@@ -208,18 +211,19 @@ PANEL_HTML = r"""
         $("fc3-funding").textContent = usd(d.funding); tone($("fc3-funding"), d.funding);
         $("fc3-costs").textContent = usd(d.costs); tone($("fc3-costs"), d.costs);
         $("fc3-income").textContent = usd(d.income); tone($("fc3-income"), d.income);
-        $("fc3-signal").textContent = (d.signal_apr * 100).toFixed(1) + "% / yr";
+        $("fc3-signal").textContent = d.signal_apr === null ? "n/a"
+            : (d.signal_apr * 100).toFixed(1) + "% / yr";
         $("fc3-position").textContent = d.position_usd ? "$" + d.position_usd.toFixed(0) : "none";
         $("fc3-perday").textContent = d.per_day ? "~$" + d.per_day.toFixed(2) : "$0.00";
         $("fc3-testnet").textContent = d.testnet_last_run ? (d.testnet_ok ? "OK" : "ISSUE") : "not run";
         tone($("fc3-testnet"), d.testnet_ok ? 1 : -1);
-        let note = "Last daily run <b>" + d.last_run.slice(0, 16).replace("T", " ") +
-            " UTC</b> (" + d.action + "), day " + d.days + ". Price gap between the legs " +
+        let note = "Last daily run <b>" + esc(d.last_run.slice(0, 16).replace("T", " ")) +
+            " UTC</b> (" + esc(d.action) + "), day " + d.days + ". Price gap between the legs " +
             usd(d.price_gap) + " (not income, not locked in).";
-        if (d.liquidation_price) note += " Perp leverage " + d.leverage +
+        if (d.liquidation_price) note += " Perp leverage " + esc(d.leverage) +
             "x, liquidation at $" + d.liquidation_price.toFixed(2) + ".";
-        note += " Review <b>" + d.review_date + "</b>.";
-        if (d.testnet_problem) note += " Testnet: " + d.testnet_problem;
+        note += " Review <b>" + esc(d.review_date) + "</b>.";
+        if (d.testnet_problem) note += " Testnet: " + esc(d.testnet_problem);
         $("fc3-note").innerHTML = note;
     }
 
@@ -232,7 +236,7 @@ PANEL_HTML = r"""
         $("fc2-return").textContent = (d.forward_pct >= 0 ? "+" : "") + d.forward_pct.toFixed(2) + "%";
         tone($("fc2-return"), d.forward_pct);
         $("fc2-days").textContent = d.forward_days + " / " + d.review_days;
-        $("fc2-note").innerHTML = "Data through <b>" + d.data_through + "</b>. " + d.verdict +
+        $("fc2-note").innerHTML = "Data through <b>" + esc(d.data_through) + "</b>. " + esc(d.verdict) +
             ". Positions are a fraction of equity.";
     }
 

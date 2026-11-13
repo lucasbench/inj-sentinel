@@ -936,7 +936,35 @@ def save_empty_market_window(symbol, window_start):
 
 # Each market gets its own rolling trade history
 trades = defaultdict(deque)
-seen_trade_ids = defaultdict(set)
+class RecentTradeIds:
+    """Trade ids already seen for one market, capped in size.
+
+    Works like a set for add / in / discard. Once it holds more than
+    MAX_SEEN_TRADE_IDS ids it forgets the oldest, so a scanner that runs
+    for weeks does not keep every trade id it ever saw in memory.
+    """
+
+    def __init__(self):
+        self._ids = {}
+
+    def __contains__(self, trade_id):
+        return trade_id in self._ids
+
+    def __len__(self):
+        return len(self._ids)
+
+    def add(self, trade_id):
+        self._ids[trade_id] = None
+        while len(self._ids) > MAX_SEEN_TRADE_IDS:
+            del self._ids[next(iter(self._ids))]
+
+    def discard(self, trade_id):
+        self._ids.pop(trade_id, None)
+
+
+MAX_SEEN_TRADE_IDS = 50_000
+
+seen_trade_ids = defaultdict(RecentTradeIds)
 database_windows = defaultdict(list)
 
 
@@ -3194,21 +3222,9 @@ def process_trade(trade):
 
 def clean_old_trades(symbol):
 
-        cutoff = time.time() - WINDOW_SECONDS
-
-        while (
-            trades[symbol]
-            and trades[symbol][0]["timestamp"] < cutoff
-        ):
-            old_trade = trades[symbol].popleft()
-
-            seen_trade_ids[symbol].discard(
-                old_trade["base_trade_id"]
-            )
-
-
-def clean_old_trades(symbol):
-
+    # Seen trade ids are deliberately kept after a trade leaves the
+    # rolling window, so a replayed trade is still ignored. Their memory
+    # use is bounded by RecentTradeIds.
     cutoff = time.time() - WINDOW_SECONDS
 
     while (

@@ -108,10 +108,15 @@ def paper_section(state_path, journal_path, live):
         mid = (last["spot_bid"] + last["spot_ask"]) / 2
         print(f"  Holding: long {state.spot_qty:g} INJ spot, short {state.perp_qty:g} INJ perp"
               f"  (~${state.spot_qty * mid:,.0f} each side)")
-        print(f"  Funding rate signal {last['signal_apr']:.1%} a year, "
-              f"~${state.perp_qty * mid * last['signal_apr'] / 365:,.2f} a day at this size")
+        signal = last.get("signal_apr")
+        if signal is None:   # a funding day was incomplete at the last run
+            print("  Funding rate signal unavailable at the last run")
+        else:
+            print(f"  Funding rate signal {signal:.1%} a year, "
+                  f"~${state.perp_qty * mid * signal / 365:,.2f} a day at this size")
+        liquidation = last.get("liquidation_price")
         print(f"  Perp leverage {last['leverage']}x, liquidation if INJ reaches "
-              f"${last['liquidation_price']:.2f}")
+              + ("n/a" if liquidation is None else f"${liquidation:.2f}"))
     else:
         print("  Holding: nothing (flat)")
     if state.killed:

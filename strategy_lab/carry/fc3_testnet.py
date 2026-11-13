@@ -57,6 +57,8 @@ PERP_PRICE_TICK = Decimal("0.001")
 TARGET_LEVERAGE = Decimal("2")
 GAS_MULTIPLIER = Decimal("1.3")
 MARGIN_BUFFER = Decimal("1.05")    # probe margin headroom over the chain's mark check
+FILL_CHECKS = 5                    # looks for the spot fill, 6 s apart
+FILL_CHECK_SECONDS = 6
 INJ_DECIMALS = 18
 QUOTE_DECIMALS = 6
 
@@ -300,11 +302,21 @@ async def run(broadcast, journal=DRY_RUN_JOURNAL, state_path=STATE_PATH):
                 order_type=side, cid=cid)
             leg.update(await net.send(message, SPOT_MARKET, qty, price, Decimal(0), broadcast))
             if leg.get("broadcast") and leg.get("code") == 0:
-                await asyncio.sleep(6)
-                filled, avg = await net.spot_fill(cid)
+                # The indexer can lag the chain. A fill read too early
+                # looks like zero, and the ledger would then drift from
+                # the wallet and repeat the order the next night.
+                filled, avg = Decimal(0), None
+                for _ in range(FILL_CHECKS):
+                    await asyncio.sleep(FILL_CHECK_SECONDS)
+                    filled, avg = await net.spot_fill(cid)
+                    if filled > 0:
+                        break
                 leg.update({"filled_qty": str(filled), "avg_price": str(avg)})
                 sign = 1 if side == "BUY" else -1
                 ledger.spot_qty = str(Decimal(ledger.spot_qty) + sign * filled)
+                if filled == 0:
+                    leg["error"] = ("no fill found for the broadcast spot order: "
+                                    "check the wallet against the ledger")
         except Exception as error:
             leg["error"] = f"{type(error).__name__}: {str(error)[:300]}"
     record["legs"].append(leg)

@@ -345,3 +345,52 @@ frozen H1 research, or independent MARK monitoring without approval.
 Do not enable live trading or deploy to Azure.
 Finish restart verification and outstanding safety checks before
 activating the patched scanner.
+
+## Progress update - 2026-11-13: repository audit and fixes
+
+This file's earlier sections stop at 2026-10-14. Since then the branch
+`fix/stream-price-integrity` added the V2 observer, the ML shadow
+pipeline, EXP002-EXP007, the frozen candidates FC1, FC2 and FC3, the FC3
+testnet mirror, and retired the alert strategy (2026-11-12). See
+`README.md` for the current component list.
+
+### Fixed in this audit
+- Scanner: `clean_old_trades` was defined twice, and the copy that
+  pruned seen trade ids never ran. Seen ids are now capped at 50,000 per
+  market (`RecentTradeIds`), so memory no longer grows without limit.
+  Duplicate-trade filtering is unchanged.
+- Dashboard: market symbols and FC3/FC2 panel text are escaped before
+  being inserted into the page.
+- FC3 panel and report no longer fail when the last run has no funding
+  signal or no liquidation price.
+- FC3 testnet mirror: looks for the spot fill up to five times (the
+  indexer can lag) and records an error if none is found, so the ledger
+  cannot drift from the wallet without it being reported.
+- H1 evaluator creates its ledger table on a new machine.
+- `anomaly_engine.py`: missing `import time`.
+- Tests: 107 pass. `pytest.ini` limits collection to the two test
+  folders. Pagination tests skip when their local sample is absent.
+- Added `requirements.txt`; rewrote `README.md`.
+
+### Found, not changed (need a decision)
+- `fix/core-integrity` (2026-11-09) is not merged into this branch and
+  conflicts with it in `sentinel_scanner.py` and `paper_trading.py`. It
+  holds window-clock supervision and four fixes to paper-position
+  handling.
+- H1: signals found more than 120 s after the window closes are marked
+  `LATE_DETECTION` and never evaluated. The task runs every five
+  minutes, so most signals are lost. The frozen spec limits the MARK
+  observation delay, not the detection delay.
+- FC3 accounting: funding prints dated before an entry can be credited
+  if the funding collector was behind at entry (at most 6 hours, once
+  per entry).
+- Scanner timestamps trades with the local clock, not the exchange
+  time.
+- Collectors can leave a permanent gap if a first backfill is
+  interrupted. FC2 drops incomplete days and then treats the remaining
+  days as consecutive.
+- The nightly job runs hidden and broadcasts testnet orders. This
+  differs from the 2026-10-12 note that no hidden launcher is intended.
+- Three old scanner copies are still tracked.
+- `docs/sentipedia/` was generated before these changes and has not been
+  regenerated.

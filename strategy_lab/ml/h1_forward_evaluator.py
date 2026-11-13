@@ -20,6 +20,27 @@ def main():
     research = sqlite3.connect(LEDGER)
 
     try:
+        # A new machine has no ledger yet. This leaves an existing
+        # ledger untouched.
+        research.execute("""
+            CREATE TABLE IF NOT EXISTS h1_signals (
+                symbol TEXT NOT NULL,
+                window_end INTEGER NOT NULL,
+                window_change_pct REAL,
+                trade_count INTEGER,
+                detected_at INTEGER,
+                status TEXT NOT NULL,
+                entry_observed_at INTEGER,
+                entry_price REAL,
+                exit_observed_at INTEGER,
+                exit_price REAL,
+                gross_return_pct REAL,
+                net_return_pct REAL,
+                evaluated_at INTEGER,
+                PRIMARY KEY (symbol, window_end)
+            )
+        """)
+
         # Record every qualifying signal, even if prices are missing.
         signals = source.execute("""
             SELECT symbol, window_end, price_change_pct, trade_count

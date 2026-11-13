@@ -13,6 +13,9 @@ from normalize_executions import normalize
 SAMPLE = ROOT / "strategy_lab" / "data" / "inj_trades_sample.json"
 
 
+@unittest.skipUnless(
+    SAMPLE.exists(),
+    "needs strategy_lab/data/inj_trades_sample.json (local data, not in git)")
 class PaginationSafetyTests(unittest.TestCase):
 
     @classmethod

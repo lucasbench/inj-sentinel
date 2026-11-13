@@ -1511,7 +1511,13 @@ PAGE = """
 </div>
 
         <script>
-        
+
+        // Market symbols come from on-chain listings, so treat them as
+        // untrusted text before putting them into HTML.
+        const esc = (value) => String(value).replace(
+            /[&<>"']/g,
+            (c) => "&#" + c.charCodeAt(0) + ";"
+        );
 
         async function refreshSentinel() {
             try {
@@ -1964,7 +1970,7 @@ PAGE = """
                                         <td
                                             class="open-position-symbol"
                                         >
-                                            ${position.symbol}
+                                            ${esc(position.symbol)}
                                         </td>
 
                                         <td
@@ -2195,7 +2201,7 @@ PAGE = """
                                         <div class="trade-opportunity-header">
 
                                             <div class="trade-symbol">
-                                                ${trade.symbol}
+                                                ${esc(trade.symbol)}
                                             </div>
 
                                             <div class="trade-direction ${directionClass}">
@@ -2268,7 +2274,7 @@ PAGE = """
 
                                                 <div class="trade-metric-value">
                                                     ${quantity.toFixed(4)}
-                                                    ${trade.symbol}
+                                                    ${esc(trade.symbol)}
                                                 </div>
                                             </div>
 
@@ -2327,7 +2333,7 @@ PAGE = """
                                             ${reasons.map(
                                                 reason => `
                                                     <span class="trade-check">
-                                                        ${reason}
+                                                        ${esc(reason)}
                                                     </span>
                                                 `
                                             ).join("")}
@@ -2423,7 +2429,7 @@ PAGE = """
                                     <td>${detectedTime}</td>
 
                                     <td class="journal-symbol">
-                                        ${entry.symbol}
+                                        ${esc(entry.symbol)}
                                     </td>
 
                                     <td>
@@ -2641,11 +2647,11 @@ PAGE = """
                                             ? "readiness-warming"
                                             : "readiness-unknown";
                                 return `
-                                    <tr id="market-${market.symbol}">
+                                    <tr id="market-${esc(market.symbol)}">
 
                                         <td>
                                             <strong>
-                                                ${market.symbol}
+                                                ${esc(market.symbol)}
                                             </strong>
                                         </td>
 

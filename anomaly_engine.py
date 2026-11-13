@@ -1,5 +1,6 @@
 import sqlite3
 import statistics
+import time
 
 from paper_engine import initialize_paper_tables, record_event
 from alert_engine import initialize_alert_tables, record_alert

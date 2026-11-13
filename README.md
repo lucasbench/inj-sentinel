@@ -1,506 +1,91 @@
-\# Sentinel
-
-
-
-\*\*Market Intelligence \& Paper Signal Engine for Injective\*\*
-
-
-
-Sentinel is an experimental market-monitoring, signal-analysis, and paper-trading system built around Injective perpetual markets.
-
-
-
-The project continuously observes market activity, builds rolling market windows, detects anomalous behavior, generates directional signals, and tests those signals through an equity-aware paper-trading engine.
-
-
-
-> \*\*Status:\*\* Active development / paper-trading validation  
-
-> Sentinel does not currently execute live-money trades.
-
-
-
-\---
-
-
-
-\## Current Architecture
-
-
-
-Sentinel currently includes:
-
-
-
-\- Dynamic Injective perpetual-market discovery
-
-\- Multi-market live trade streaming
-
-\- Universe Radar market monitoring
-
-\- Dynamic market promotion
-
-\- Core, promoted, and activity-based watchlists
-
-\- Open-position market pinning
-
-\- 5-minute market-window persistence
-
-\- Anomaly and signal detection
-
-\- Signal Journal
-
-\- Trade decision engine
-
-\- Paper-trading execution engine
-
-\- Equity-aware risk management
-
-\- Live position monitoring
-
-\- Web dashboard
-
-\- Historical signal evaluation
-
-
-
-The system uses SQLite for persistent market, signal, and paper-trading data.
-
-
-
-\---
-
-
-
-\## Market Monitoring
-
-
-
-Sentinel discovers available Injective perpetual markets and dynamically selects markets for active monitoring.
-
-
-
-The active scanner universe can contain:
-
-
-
-\- Core markets
-
-\- Promoted markets
-
-\- Activity-selected markets
-
-\- Markets pinned because Sentinel has an open paper position
-
-
-
-The Universe Radar monitors broader market activity and can promote markets into the active Sentinel watchlist.
-
-
-
-\---
-
-
-
-\## Market Windows
-
-
-
-Live market activity is aggregated into rolling 5-minute market windows.
-
-
-
-Stored market data includes metrics such as:
-
-
-
-\- Open price
-
-\- High price
-
-\- Low price
-
-\- Close price
-
-\- Trade count
-
-\- Quantity
-
-\- Notional activity
-
-\- Price movement
-
-\- Buy/sell activity
-
-\- Liquidations
-
-
-
-These windows provide historical input for anomaly detection, signal analysis, and later performance evaluation.
-
-
-
-\---
-
-
-
-\## Signal Engine
-
-
-
-Sentinel evaluates market windows for abnormal activity and can generate directional signals.
-
-
-
-Signals currently contain information such as:
-
-
-
-\- Market
-
-\- Direction
-
-\- Confidence
-
-\- Anomaly score
-
-\- Reference price
-
-\- Trade activity ratios
-
-\- Notional ratios
-
-\- Range expansion
-
-\- Price movement
-
-
-
-Qualified signals are persisted for later analysis.
-
-
-
-\---
-
-
-
-\## Signal Journal
-
-
-
-The Signal Journal tracks qualified market events and their subsequent performance.
-
-
-
-Forward evaluation currently includes:
-
-
-
-\- 5-minute result
-
-\- 15-minute result
-
-\- 30-minute result
-
-\- 60-minute result
-
-
-
-This system is currently undergoing validation to ensure that repeated observations of one continuous anomaly are not incorrectly treated as statistically independent signal events.
-
-
-
-\---
-
-
-
-\## Paper Trading
-
-
-
-Sentinel includes an automated paper-trading engine.
-
-
-
-When an actionable signal passes the required checks, Sentinel can create and manage a simulated position.
-
-
-
-Current functionality includes:
-
-
-
-\- LONG and SHORT positions
-
-\- Fresh live execution pricing
-
-\- Stop-loss calculation
-
-\- Take-profit calculation
-
-\- Position sizing
-
-\- Risk/reward calculation
-
-\- Realized P\&L
-
-\- Unrealized P\&L
-
-\- Portfolio equity tracking
-
-
-
-\---
-
-
-
-\## Risk Management
-
-
-
-Paper trading uses equity-aware risk management.
-
-
-
-Current controls include:
-
-
-
-\- Risk per trade
-
-\- Maximum portfolio risk
-
-\- Maximum number of open positions
-
-\- One open position per symbol
-
-\- Remaining risk-capacity calculation
-
-\- Position sizing based on current portfolio equity
-
-
-
-Risk settings are configurable and are intentionally being kept conservative during validation.
-
-
-
-\---
-
-
-
-\## Execution Safety
-
-
-
-Several execution-safety protections have been added during development.
-
-
-
-\### Fresh Entry Pricing
-
-
-
-Paper trades use a fresh live market price instead of the historical signal reference price.
-
-
-
-Entry prices older than the configured freshness limit are rejected.
-
-
-
-\### Temporal Protection
-
-
-
-Market observations that occurred before a position was opened cannot close that position.
-
-
-
-Historical candles that overlap the position entry boundary are also prevented from incorrectly managing the trade.
-
-
-
-\### Exit Timestamp Integrity
-
-
-
-Live exits use the timestamp of the market observation that triggered the exit rather than the later processing timestamp.
-
-
-
-\### Race-Safe Closing
-
-
-
-Multiple position-management paths may observe the same position.
-
-
-
-Database status checks prevent multiple managers from reporting the same position as independently closed.
-
-
-
-\---
-
-
-
-\## Live Position Management
-
-
-
-Open positions can be monitored using live market data.
-
-
-
-Sentinel currently supports position management from:
-
-
-
-\- Streamed trade prices
-
-\- Injective mark-price monitoring
-
-\- Historical market windows
-
-
-
-Position markets remain pinned to Sentinel monitoring while the position is open.
-
-
-
-\---
-
-
-
-\## Dashboard
-
-
-
-Sentinel includes a local Flask dashboard that displays system state and paper-trading activity.
-
-
-
-Current dashboard components include:
-
-
-
-\- Paper portfolio
-
-\- Current equity
-
-\- Realized P\&L
-
-\- Open risk
-
-\- Available risk
-
-\- Open positions
-
-\- Win/loss record
-
-\- Current market price
-
-\- Entry price
-
-\- Stop price
-
-\- Target price
-
-\- Unrealized P\&L
-
-\- Signal information
-
-\- Market/watchlist information
-
-
-
-\---
-
-
-
-\## Current Validation Phase
-
-
-
-Sentinel is currently undergoing an extended paper-trading soak test.
-
-
-
-The current focus is validating the integrity of the data and execution pipeline before modifying trading thresholds or optimizing strategy performance.
-
-
-
-Primary investigation areas are:
-
-
-
-1\. \*\*Signal-event independence\*\*
-
-
-
-&#x20;  Determine whether repeated qualifying 5-minute windows represent genuinely new signal events or repeated observations of one continuous anomaly.
-
-
-
-2\. \*\*Forward-evaluation coverage\*\*
-
-
-
-&#x20;  Investigate `NO DATA` results in the 5m / 15m / 30m / 60m signal evaluator.
-
-
-
-3\. \*\*Market coverage\*\*
-
-
-
-&#x20;  Verify how the Universe Radar, promoted markets, active scanner subscriptions, and anomaly-processing universe interact.
-
-
-
-4\. \*\*Performance integrity\*\*
-
-
-
-&#x20;  Confirm that performance statistics represent valid signal/trade observations before using them to tune the strategy.
-
-
-
-No strategy thresholds should be optimized until these validation checks are complete.
-
-
-
-\---
-
-
-
-\## Development Philosophy
-
-
-
-Sentinel is being developed incrementally:
-
-
-
-\*\*Observe → Measure → Test → Fix → Regression Test → Soak Test → Optimize\*\*
-
-
-
-Execution correctness and data integrity take priority over maximizing short-term paper-trading performance.
-
-
-
-\---
-
-
-
-\## Disclaimer
-
-
-
-Sentinel is an experimental software project for research, development, and paper-trading purposes.
-
-
-
-It is not financial advice and should not be assumed to produce profitable trading results. Cryptocurrency and derivatives trading involve substantial risk.
-
+# Sentinel
+
+Market monitoring and strategy research for Injective perpetual markets.
+
+> **Status (2026-11-13):** research and paper trading only. No code in this
+> repository places a real-money order. The only signed transactions are tiny
+> test orders on Injective **testnet**.
+
+Nothing here is financial advice, and nothing here has been shown to make
+money with real orders.
+
+## What runs today
+
+| Component | Command | What it does |
+|---|---|---|
+| Scanner | `sentinel_scanner.py` | Streams Injective trades, builds 5-minute market windows, records alerts. Opens no new paper trades (see "Retired" below). |
+| Universe Radar | `universe_radar.py --continuous` | Watches the wider market list and promotes active markets to the scanner. |
+| Dashboard | `dashboard.py` | Local web page on `127.0.0.1`. Shows the FC3 and FC2 panels, then the retired paper portfolio. |
+| FC3 carry (dry run) | `strategy_lab/carry/fc3_carry.py` | Once a day: decides whether to hold long INJ spot + short INJ perp to collect funding. Paper only, $500. |
+| FC3 testnet mirror | `strategy_lab/carry/fc3_testnet.py --broadcast` | Repeats the FC3 decision on testnet at about $1 per order. |
+| FC2 trend (evaluator) | `strategy_lab/research/fc2_trend.py --update` | Once a day: 60-day trend on BTC and ETH, forward paper record. |
+
+The nightly Task Scheduler job (`strategy_lab/research/run_fc2_hidden.vbs`)
+runs FC2, the funding collector, FC3 and the testnet mirror in that order,
+with no console window. Logs go to `logs/`.
+
+## Strategies
+
+| Name | Idea | State | Spec |
+|---|---|---|---|
+| Alert strategy (V1) | Trade in the direction of abnormal 5-minute activity | **Retired 2026-11-12.** No edge after costs (EXP002). Open positions run to stop or target. | – |
+| H1 | Short after a +1% five-minute move | Forward observation only | `strategy_lab/ml/H1_FROZEN_SPEC.md` |
+| FC1 | Two momentum/reversal rules picked from a 96-cell grid | Forward observation only; the spec itself expects them to fail | `strategy_lab/research/FC1_FROZEN_SPEC.md` |
+| FC2 trend | 60-day trend, BTC and ETH, volatility-sized | Forward paper test, review after 180 days | `strategy_lab/research/FC2_FROZEN_SPEC.md` |
+| FC3 carry | Long INJ spot, short INJ perp, collect funding | Dry run + testnet mirror, review 2026-11-25 | `strategy_lab/carry/FC3_FROZEN_SPEC.md` |
+| ML shadow v1 | Random forest on 5-minute windows | Shadow predictions only; no advantage over baseline so far | `strategy_lab/ml/` |
+
+A frozen spec is not changed on forward results. A change is a new candidate
+with its own record.
+
+Research write-ups are in `strategy_lab/research/EXP002` to `EXP007`. In
+short: the alert features, the first ML models and an Injective-vs-OKX
+lead-lag idea showed no edge after costs. Funding carry (EXP007) is the first
+result that looks structural, but its backtest covers only about 170 days.
+
+## Setup
+
+Windows. The scanner and some runners use Windows-only file
+locking.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Start each process in its own PowerShell window from the project root. Read
+`SENTINEL_RESTART.md` first: it lists what to check so that two scanners never
+run at once.
+
+```powershell
+.venv\Scripts\python.exe universe_radar.py --continuous
+.venv\Scripts\python.exe sentinel_scanner.py
+.venv\Scripts\python.exe dashboard.py
+```
+
+## Tests
+
+```powershell
+.venv\Scripts\python.exe -m pytest
+```
+
+This runs `tests/` and `strategy_lab/tests/`. Four pagination tests are
+skipped unless the local sample `strategy_lab/data/inj_trades_sample.json`
+exists. The `*_test.py` files in the project root are manual scripts that
+call live services, not automated tests.
+
+## Data and secrets
+
+- Databases, journals, logs and research data are git-ignored and live only
+  on the machine that runs Sentinel. Back them up separately.
+- The testnet wallet key is stored in Windows Credential Manager through
+  `keyring`. It is never written to a file in this repository.
+- `strategy_lab/testnet/secrets/TRADING_STOPPED` is the emergency stop: while
+  that file exists, the testnet mirror sends nothing.
+- `app.py` reads `OPENAI_API_KEY` from the environment.
+
+## More documentation
+
+- `SENTINEL_PROJECT_STATE.md`: project history and current state.
+- `SENTINEL_RESTART.md`: reboot and restart procedure.
+- `docs/sentipedia/`: generated architecture, function and schema indexes.

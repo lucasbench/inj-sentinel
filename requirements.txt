@@ -1,0 +1,32 @@
+# Sentinel dependencies.
+#
+# Versions are not pinned, except scikit-learn: the saved model
+# strategy_lab/ml/models/shadow_v1.joblib was trained with 1.7.2 and may
+# not load under another version.
+#
+# To record the exact versions of the working Windows environment, run
+#     .venv\Scripts\python.exe -m pip freeze > requirements.lock.txt
+
+# Injective
+injective-py            # imported as pyinjective
+injective-quants        # imported as injective_quants (scanner trade stream);
+                        # confirm this is the package name in your .venv
+
+# Dashboard and data
+flask
+requests
+numpy
+pandas
+
+# Research and ML
+scikit-learn==1.7.2
+joblib
+
+# Testnet wallet (Windows Credential Manager)
+keyring
+
+# app.py only (early INJ market summary script)
+openai
+
+# Tests
+pytest

@@ -179,6 +179,7 @@ def test_scanner_paper_cycle_summary_has_all_keys():
             {"decision": "NO_TRADE", "actionable": False},
         ],
         "open_paper_trade": None,
+        "OPEN_NEW_PAPER_TRADES": True,
         "db_logger": SimpleNamespace(info=lambda *a, **k: None),
     }
     exec(compile(module, "sentinel_scanner.py", "exec"), namespace)

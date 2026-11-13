@@ -78,7 +78,12 @@ def load_okx_minutes(symbol, db_path=HISTORY_DB):
 def attach_reference(inj, okx):
     """Add okx_ref: close of the last candle closed at or before t."""
     left = inj.reset_index().sort_values("t")
-    merged = pd.merge_asof(left, okx.sort_values("available_at"),
+    okx = okx.sort_values("available_at")
+    # pandas refuses to merge timestamps stored at different resolutions
+    # (seconds on one side, milliseconds on the other).
+    left["t"] = left["t"].astype("datetime64[ns]")
+    okx = okx.assign(available_at=okx["available_at"].astype("datetime64[ns]"))
+    merged = pd.merge_asof(left, okx,
                            left_on="t", right_on="available_at",
                            direction="backward",
                            tolerance=pd.Timedelta(seconds=120))
