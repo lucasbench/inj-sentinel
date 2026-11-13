@@ -372,15 +372,21 @@ testnet mirror, and retired the alert strategy (2026-11-12). See
   folders. Pagination tests skip when their local sample is absent.
 - Added `requirements.txt`; rewrote `README.md`.
 
+### Done later the same day, with the user's approval
+- Merged `fix/core-integrity` (2026-11-09) into this branch: supervised
+  background tasks and a `window_clock` heartbeat, candle exits on
+  gate-validated prices only, a truthful MARK execution gate,
+  `market_id` on paper trades, corrected forward-evaluation horizons.
+  Where both branches had rewritten the same loader, this branch's
+  version (keyed by market_id) was kept. Adds columns to
+  `market_windows` and an index on `paper_trades` at the next scanner
+  start (additive; closed history is not modified). Not yet run against
+  the production database: back it up before the first restart.
+- H1: every eligible signal is now evaluated, and signals previously
+  marked `LATE_DETECTION` are re-queued on the next run. See the
+  implementation note in `strategy_lab/ml/H1_FROZEN_SPEC.md`.
+
 ### Found, not changed (need a decision)
-- `fix/core-integrity` (2026-11-09) is not merged into this branch and
-  conflicts with it in `sentinel_scanner.py` and `paper_trading.py`. It
-  holds window-clock supervision and four fixes to paper-position
-  handling.
-- H1: signals found more than 120 s after the window closes are marked
-  `LATE_DETECTION` and never evaluated. The task runs every five
-  minutes, so most signals are lost. The frozen spec limits the MARK
-  observation delay, not the detection delay.
 - FC3 accounting: funding prints dated before an entry can be credited
   if the funding collector was behind at entry (at most 6 hours, once
   per entry).

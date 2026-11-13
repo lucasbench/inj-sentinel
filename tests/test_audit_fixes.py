@@ -111,3 +111,44 @@ def test_h1_evaluator_creates_its_ledger(tmp_path, monkeypatch):
     rows = sqlite3.connect(tmp_path / "ledger.db").execute(
         "SELECT symbol, window_end FROM h1_signals").fetchall()
     assert rows == [("INJ", h1.START + 300)]
+
+
+def test_h1_evaluates_signals_found_late(tmp_path, monkeypatch):
+    """A signal noticed long after its window closed is still evaluated,
+    and one an older version marked LATE_DETECTION is re-queued."""
+    import h1_forward_evaluator as h1
+
+    end = h1.START + 300
+    old_end = h1.START + 600
+    production = tmp_path / "prod.db"
+    conn = sqlite3.connect(production)
+    conn.execute("CREATE TABLE market_windows (symbol, window_end, price_change_pct, trade_count)")
+    conn.execute("CREATE TABLE market_price_observations (symbol, observed_at, price, price_source)")
+    conn.executemany("INSERT INTO market_windows VALUES ('INJ', ?, 1.5, 9)", [(end,), (old_end,)])
+    marks = [(end + 10, 100.0), (end + 910, 99.0),
+             (old_end + 10, 100.0), (old_end + 910, 102.0),
+             (old_end + 5000, 101.0)]
+    conn.executemany(
+        "INSERT INTO market_price_observations VALUES ('INJ', ?, ?, 'MARK')", marks)
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(h1, "PRODUCTION", production)
+    monkeypatch.setattr(h1, "LEDGER", tmp_path / "ledger.db")
+
+    with redirect_stdout(io.StringIO()):
+        h1.main()
+    ledger = sqlite3.connect(tmp_path / "ledger.db")
+    ledger.execute("""UPDATE h1_signals SET status = 'LATE_DETECTION',
+                      gross_return_pct = NULL, net_return_pct = NULL
+                      WHERE window_end = ?""", (old_end,))
+    ledger.commit()
+    with redirect_stdout(io.StringIO()):
+        h1.main()
+
+    rows = dict(ledger.execute(
+        "SELECT window_end, status FROM h1_signals").fetchall())
+    assert rows == {end: "EVALUATED", old_end: "EVALUATED"}
+    gross = dict(ledger.execute(
+        "SELECT window_end, gross_return_pct FROM h1_signals").fetchall())
+    assert abs(gross[end] - 1.0) < 1e-9          # short, price fell 1%
+    assert abs(gross[old_end] + 2.0) < 1e-9      # short, price rose 2%

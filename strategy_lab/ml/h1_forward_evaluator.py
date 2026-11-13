@@ -53,12 +53,13 @@ def main():
         inserted = 0
 
         for symbol, end, change, count in signals:
+            # The spec limits how late the MARK entry and exit prices
+            # may be, not how late this script notices the signal.
+            # Prices are recorded independently by the scanner, so a
+            # signal found late is evaluated on the same prices as one
+            # found on time. detected_at keeps the detection delay.
             detected_at = int(time.time())
-            status = (
-                "PENDING"
-                if 0 <= detected_at - end <= MAX_DELAY
-                else "LATE_DETECTION"
-            )
+            status = "PENDING"
 
             result = research.execute("""
                 INSERT OR IGNORE INTO h1_signals (
@@ -72,6 +73,16 @@ def main():
 
             inserted += result.rowcount
 
+        # Earlier versions marked signals found more than MAX_DELAY
+        # seconds after the window closed as LATE_DETECTION and never
+        # evaluated them. With a five-minute schedule that was most
+        # signals. Put them back in the queue.
+        requeued = research.execute("""
+            UPDATE h1_signals
+            SET status = 'PENDING'
+            WHERE status = 'LATE_DETECTION'
+        """).rowcount
+
         research.commit()
 
         pending = research.execute("""
@@ -82,6 +93,7 @@ def main():
 
         if not pending:
             print("New signals:", inserted)
+            print("Re-queued late detections:", requeued)
             print("Pending signals: 0")
             print("Evaluation complete")
             return
@@ -195,6 +207,7 @@ def main():
         """).fetchall()
 
         print("New signals:", inserted)
+        print("Re-queued late detections:", requeued)
         print("Evaluated this run:", evaluated)
         print("Ledger statuses:", dict(statuses))
         print("Production database: read-only")

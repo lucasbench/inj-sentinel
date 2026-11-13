@@ -29,6 +29,16 @@ Short-term mean reversion after strong upward market moves.
 - Report missing prices, overlapping signals and market concentration
 - Do not treat MARK returns as executable trading P&L
 
+## Implementation note (2026-11-13)
+Until this date the evaluator marked any signal it noticed more than
+120 seconds after the window closed as `LATE_DETECTION` and never
+evaluated it. The 120-second limit above applies to the MARK entry and
+exit observations, not to when the script runs, and the scheduled task
+runs every five minutes, so most signals were dropped. The evaluator
+now queues every eligible signal and re-queues the ones marked late.
+`detected_at` still records when each was noticed. No rule, threshold or
+cost in this spec changed.
+
 ## Safety
 - Research only
 - No order creation or broadcasting
