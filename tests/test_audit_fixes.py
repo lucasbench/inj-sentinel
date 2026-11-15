@@ -152,3 +152,18 @@ def test_h1_evaluates_signals_found_late(tmp_path, monkeypatch):
         "SELECT window_end, gross_return_pct FROM h1_signals").fetchall())
     assert abs(gross[end] - 1.0) < 1e-9          # short, price fell 1%
     assert abs(gross[old_end] + 2.0) < 1e-9      # short, price rose 2%
+
+
+def test_about_page_is_static_and_served():
+    import about_page
+    from flask import Flask
+
+    app = Flask(__name__)
+    about_page.register(app)
+    response = app.test_client().get("/about")
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert "Never promise or imply profit" in body
+    source = (ROOT / "about_page.py").read_text()
+    for banned in ("sqlite3", "keyring", "requests", "<script"):
+        assert banned not in source

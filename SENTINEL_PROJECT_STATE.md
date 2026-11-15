@@ -400,3 +400,38 @@ testnet mirror, and retired the alert strategy (2026-11-12). See
 - Three old scanner copies are still tracked.
 - `docs/sentipedia/` was generated before these changes and has not been
   regenerated.
+
+### Also added on 2026-11-13
+- Dashboard `/about` page (`about_page.py`): short description and
+  marketing plan. Logo in `assets/logo/`.
+- Dashboard funding comparison (`funding_panel.py`, `/api/funding`):
+  read-only yearly funding rates on Injective and Hyperliquid from
+  `market_history.db`. First step toward more than one venue; data only,
+  no execution.
+- The nightly job (`run_fc2_hidden.vbs`) now also collects Hyperliquid
+  funding for INJ, BNB and SUI (`market_history.py --no-candles`),
+  before FC3, logging to `logs/funding_compare.log`. BTC and ETH were
+  already collected by the FC2 step.
+
+## Progress update - 2026-11-15: FC3 cost report and FC4
+
+- FC3's 2026-11-15 rebalance was skipped by its entry-cost gate: adding
+  would have cost 0.55% against a 0.40% limit (spreads 0.29%, perp 0.24%
+  below spot). Leverage stayed at 1.17x. This is the spec working as
+  written.
+- `fc3_report.py` has a new section summarising the hourly book samples
+  (median and worst entry, exit and round-trip cost, perp-vs-spot range)
+  against the stage 3 cost condition.
+- New candidate FC4 (`strategy_lab/carry/fc4_carry.py`,
+  `FC4_FROZEN_SPEC.md`): FC3 with rebalances never skipped for cost. Dry
+  run, own state and journal, starts as a copy of FC3's state. Added to
+  the nightly job before FC3. FC3 is not modified.
+- Requested and not built: an agent that bets on big moves. EXP002
+  (1,012 paper trades of that kind, no edge after costs, in either
+  direction) and FC1 already cover it; see the conversation of this date.
+- Big-move alerts (`strategy_lab/discovery/move_alerts.py`): Telegram
+  message when a top-1,000 coin (CoinGecko) moves 10% or more in an hour,
+  either direction; $100k minimum 24h volume; 6-hour cooldown per coin and
+  direction. Token and chat id in Windows Credential Manager. Alerts only.
+  Runner `run_move_alerts_hidden.vbs`; the scheduled task has to be
+  created on the machine (not done from the repository).

@@ -214,6 +214,8 @@ def main():
     parser.add_argument("--db", default=str(DB_PATH))
     parser.add_argument("--interval", choices=sorted(OKX_BARS), default="1h")
     parser.add_argument("--no-funding", action="store_true")
+    parser.add_argument("--no-candles", action="store_true",
+                        help="collect Hyperliquid funding only")
     args = parser.parse_args()
 
     since_ms = int(datetime.strptime(args.since, "%Y-%m-%d")
@@ -235,8 +237,8 @@ def main():
     conn = connect(Path(args.db))
     for symbol in args.symbols:
         try:
-            candles = collect_okx_candles(conn, symbol, since_ms, okx_fetch,
-                                          interval=args.interval)
+            candles = 0 if args.no_candles else collect_okx_candles(
+                conn, symbol, since_ms, okx_fetch, interval=args.interval)
             funding = 0 if args.no_funding else collect_hl_funding(
                 conn, symbol, since_ms, hl_fetch)
             print(f"{symbol}: +{candles} candles, +{funding} funding rows",

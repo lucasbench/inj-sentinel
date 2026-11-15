@@ -18,10 +18,13 @@ money with real orders.
 | Dashboard | `dashboard.py` | Local web page on `127.0.0.1`. Shows the FC3 and FC2 panels, then the retired paper portfolio. |
 | FC3 carry (dry run) | `strategy_lab/carry/fc3_carry.py` | Once a day: decides whether to hold long INJ spot + short INJ perp to collect funding. Paper only, $500. |
 | FC3 testnet mirror | `strategy_lab/carry/fc3_testnet.py --broadcast` | Repeats the FC3 decision on testnet at about $1 per order. |
+| Funding comparison | dashboard panel, `funding_panel.py` | Read-only table of yearly funding rates on Injective and Hyperliquid, from collected data. Not a trading signal. |
+| Big-move alerts | `strategy_lab/discovery/move_alerts.py` | Telegram message when any top-1,000 coin moves 10% or more, up or down, in an hour. Information only. Needs a one-time `--setup`. |
 | FC2 trend (evaluator) | `strategy_lab/research/fc2_trend.py --update` | Once a day: 60-day trend on BTC and ETH, forward paper record. |
 
 The nightly Task Scheduler job (`strategy_lab/research/run_fc2_hidden.vbs`)
-runs FC2, the funding collector, FC3 and the testnet mirror in that order,
+runs FC2, the Injective and Hyperliquid funding collectors, FC3 and the
+testnet mirror in that order,
 with no console window. Logs go to `logs/`.
 
 ## Strategies
@@ -33,6 +36,7 @@ with no console window. Logs go to `logs/`.
 | FC1 | Two momentum/reversal rules picked from a 96-cell grid | Forward observation only; the spec itself expects them to fail | `strategy_lab/research/FC1_FROZEN_SPEC.md` |
 | FC2 trend | 60-day trend, BTC and ETH, volatility-sized | Forward paper test, review after 180 days | `strategy_lab/research/FC2_FROZEN_SPEC.md` |
 | FC3 carry | Long INJ spot, short INJ perp, collect funding | Dry run + testnet mirror, review 2026-11-25 | `strategy_lab/carry/FC3_FROZEN_SPEC.md` |
+| FC4 carry | FC3, but a rebalance is never skipped for cost | Dry run beside FC3 from 2026-11-16 | `strategy_lab/carry/FC4_FROZEN_SPEC.md` |
 | ML shadow v1 | Random forest on 5-minute windows | Shadow predictions only; no advantage over baseline so far | `strategy_lab/ml/` |
 
 A frozen spec is not changed on forward results. A change is a new candidate
@@ -82,6 +86,8 @@ call live services, not automated tests.
   `keyring`. It is never written to a file in this repository.
 - `strategy_lab/testnet/secrets/TRADING_STOPPED` is the emergency stop: while
   that file exists, the testnet mirror sends nothing.
+- The Telegram bot token for big-move alerts is also stored in Windows
+  Credential Manager (`move_alerts.py --setup`), never in a file.
 - `app.py` reads `OPENAI_API_KEY` from the environment.
 
 ## More documentation

@@ -25,6 +25,14 @@ import strategy_panels  # noqa: E402  (active strategies: FC3 carry, FC2 trend)
 
 strategy_panels.register(app)
 
+import about_page  # noqa: E402  (static /about page: description and marketing plan)
+
+about_page.register(app)
+
+import funding_panel  # noqa: E402  (read-only Injective vs Hyperliquid funding)
+
+funding_panel.register(app)
+
 
 PAGE = """
 <!doctype html>
@@ -862,9 +870,12 @@ PAGE = """
 
 <div class="subtitle">
     Market Intelligence & Paper Signal Engine
+    &nbsp;&middot;&nbsp; <a href="/about" style="color: #5eead4;">About Sentinel</a>
 </div>
 
 {{ strategy_panels_html | safe }}
+
+{{ funding_panel_html | safe }}
 
 <details class="retired-strategy">
 <summary>
@@ -4079,6 +4090,7 @@ def dashboard():
         return render_template_string(
             PAGE,
             strategy_panels_html=strategy_panels.PANEL_HTML,
+            funding_panel_html=funding_panel.PANEL_HTML,
             **data
         )
 

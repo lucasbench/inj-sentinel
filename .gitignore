@@ -72,3 +72,7 @@ sentinel_scanner.lock
 
 # H1 forward research execution logs
 /strategy_lab/ml/logs/
+
+# Big-move alert state (which coins were already alerted)
+/strategy_lab/discovery/move_alerts_state.json
+/strategy_lab/discovery/move_alerts_state.tmp
