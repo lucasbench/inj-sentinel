@@ -35,6 +35,7 @@ with no console window. Logs go to `logs/`.
 | FC1 | Two momentum/reversal rules picked from a 96-cell grid | Forward observation only; the spec itself expects them to fail | `strategy_lab/research/FC1_FROZEN_SPEC.md` |
 | FC2 trend | 60-day trend, BTC and ETH, volatility-sized | Forward paper test, review after 180 days | `strategy_lab/research/FC2_FROZEN_SPEC.md` |
 | FC3 carry | Long INJ spot, short INJ perp, collect funding | Dry run + testnet mirror, review 2026-11-25 | `strategy_lab/carry/FC3_FROZEN_SPEC.md` |
+| FC4 carry | FC3, but a rebalance is never skipped for cost | Dry run beside FC3 from 2026-11-16 | `strategy_lab/carry/FC4_FROZEN_SPEC.md` |
 | ML shadow v1 | Random forest on 5-minute windows | Shadow predictions only; no advantage over baseline so far | `strategy_lab/ml/` |
 
 A frozen spec is not changed on forward results. A change is a new candidate

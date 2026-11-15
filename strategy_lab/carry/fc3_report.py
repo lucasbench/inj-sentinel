@@ -15,13 +15,18 @@ balance data. It loads no keys and cannot place, sign or cancel anything.
      mostly disappears when the position closes.
    With live prices it also shows what you would keep if both legs were
    closed right now at the live order books (exit cost included).
-2. Testnet wallet (stage 2). Test tokens only; prices there are not real,
+2. Order-book costs. The hourly samples of what it costs to enter and
+   leave at the paper size, checked against the stage 3 cost condition.
+3. Testnet wallet (stage 2). Test tokens only; prices there are not real,
    so it shows activity and balance changes, never profit.
 """
 import argparse
 import asyncio
 import json
+import sqlite3
+import statistics
 import sys
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -145,6 +150,109 @@ def paper_section(state_path, journal_path, live):
               f"{r['return_pct']:>+7.2f}%")
 
 
+# ----------------------------------------------------------- book costs
+STAGE3_MEDIAN_ROUND_TRIP = 0.005    # FC3_FROZEN_SPEC.md, gate to stage 3, item 2
+STAGE3_WORST_ROUND_TRIP = 0.015
+
+
+def book_costs(db_path=fc.DB_PATH, since=fc.FORWARD_START):
+    """Summary of the hourly order-book samples since the forward start:
+    the cost of entering and leaving at the paper size, and the gap between
+    the perp and spot prices. None if there are no samples."""
+    db_path = Path(db_path)
+    if not db_path.exists():
+        return None
+    since_ms = int(datetime.strptime(since, "%Y-%m-%d")
+                   .replace(tzinfo=timezone.utc).timestamp() * 1000)
+    conn = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            "SELECT observed_at, basis, entry_cost, exit_cost FROM injective_carry_books "
+            "WHERE observed_at >= ? ORDER BY observed_at", (since_ms,)).fetchall()
+    except sqlite3.OperationalError:     # table not created yet
+        return None
+    finally:
+        conn.close()
+    if not rows:
+        return None
+
+    def spread(values):
+        return {"median": statistics.median(values), "worst": max(values)}
+
+    priced = [(e, x) for _, _, e, x in rows if e is not None and x is not None]
+    basis = [b for _, b, _, _ in rows if b is not None]
+    out = {
+        "samples": len(rows),
+        "first": rows[0][0], "last": rows[-1][0],
+        # A sample with no cost means the book could not fill the paper size.
+        "too_thin": len(rows) - len(priced),
+        "basis": {"low": min(basis), "median": statistics.median(basis),
+                  "high": max(basis)} if basis else None,
+    }
+    if priced:
+        entry = [e for e, _ in priced]
+        round_trip = [e + x for e, x in priced]
+        out.update({
+            "entry": spread(entry),
+            "exit": spread([x for _, x in priced]),
+            "round_trip": spread(round_trip),
+            "entry_allowed_share": sum(e <= fc.MAX_ENTRY_COST for e in entry) / len(entry),
+            "stage3_cost_ok": (out["too_thin"] == 0
+                               and statistics.median(round_trip) < STAGE3_MEDIAN_ROUND_TRIP
+                               and max(round_trip) <= STAGE3_WORST_ROUND_TRIP),
+        })
+    return out
+
+
+def books_section(db_path=fc.DB_PATH):
+    print()
+    print("=" * 64)
+    print("2. ORDER-BOOK COSTS  (hourly samples at the paper size)")
+    print("=" * 64)
+    s = book_costs(db_path)
+    if s is None:
+        print("  No book samples yet.")
+        return
+
+    def day(ms):
+        return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M")
+
+    print(f"  {s['samples']} samples, {day(s['first'])} to {day(s['last'])} UTC")
+    if s["too_thin"]:
+        print(f"  {s['too_thin']} samples where the book could not fill the size")
+    if "entry" not in s:
+        print("  No sample has a usable cost yet.")
+        return
+    print(f"  {'':<26} {'median':>8} {'worst':>8}")
+    for label, key in (("Enter (buy spot, sell perp)", "entry"),
+                       ("Leave (sell spot, buy perp)", "exit"),
+                       ("Round trip", "round_trip")):
+        print(f"  {label:<26} {s[key]['median']:>8.2%} {s[key]['worst']:>8.2%}")
+    print(f"  Entry was under the {fc.MAX_ENTRY_COST:.2%} limit in "
+          f"{s['entry_allowed_share']:.0%} of samples")
+    if s["basis"]:
+        b = s["basis"]
+        print(f"  Perp price vs spot: lowest {b['low']:+.2%}, median {b['median']:+.2%}, "
+              f"highest {b['high']:+.2%}")
+    verdict = "MET so far" if s["stage3_cost_ok"] else "NOT MET so far"
+    print(f"  Stage 3 cost condition (median round trip under "
+          f"{STAGE3_MEDIAN_ROUND_TRIP:.1%}, none above {STAGE3_WORST_ROUND_TRIP:.1%}): {verdict}")
+
+
+def variant_section(journal_path=None):
+    """FC4 next to FC3, once FC4 has run."""
+    import fc4_carry as f4
+    journal = read_journal(journal_path or f4.JOURNAL_PATH)
+    if not journal:
+        return
+    print()
+    print("  FC4 variant (rebalances never skipped for cost), same start as FC3:")
+    print(f"  {'date (UTC)':<17} {'action':<44} {'equity':>9} {'lev':>6}")
+    for r in journal[-5:]:
+        print(f"  {r['time'][:16].replace('T', ' '):<17} {r['action'][:44]:<44} "
+              f"{r['equity']:>9,.2f} {r['leverage']:>6}")
+
+
 # --------------------------------------------------------------- testnet
 def testnet_summary(journal, ledger, balances, start=TESTNET_START):
     """Balance changes and activity counts from the testnet journal."""
@@ -184,7 +292,7 @@ async def testnet_balances(address=ft.EXPECTED_WALLET):
 def testnet_section(live):
     print()
     print("=" * 64)
-    print("2. TESTNET WALLET  (test tokens, fake prices: activity only, not profit)")
+    print("3. TESTNET WALLET  (test tokens, fake prices: activity only, not profit)")
     print("=" * 64)
     balances = {"INJ": None, "USDT": None}
     if live:
@@ -219,6 +327,8 @@ def main():
                         help="skip live prices and balances; use saved files only")
     args = parser.parse_args()
     paper_section(fc.STATE_PATH, fc.JOURNAL_PATH, live=not args.offline)
+    variant_section()
+    books_section()
     testnet_section(live=not args.offline)
 
 
