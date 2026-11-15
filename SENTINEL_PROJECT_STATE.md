@@ -429,3 +429,9 @@ testnet mirror, and retired the alert strategy (2026-11-12). See
 - Requested and not built: an agent that bets on big moves. EXP002
   (1,012 paper trades of that kind, no edge after costs, in either
   direction) and FC1 already cover it; see the conversation of this date.
+- Big-move alerts (`strategy_lab/discovery/move_alerts.py`): Telegram
+  message when a top-1,000 coin (CoinGecko) moves 10% or more in an hour,
+  either direction; $100k minimum 24h volume; 6-hour cooldown per coin and
+  direction. Token and chat id in Windows Credential Manager. Alerts only.
+  Runner `run_move_alerts_hidden.vbs`; the scheduled task has to be
+  created on the machine (not done from the repository).

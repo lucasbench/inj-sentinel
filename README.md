@@ -19,6 +19,7 @@ money with real orders.
 | FC3 carry (dry run) | `strategy_lab/carry/fc3_carry.py` | Once a day: decides whether to hold long INJ spot + short INJ perp to collect funding. Paper only, $500. |
 | FC3 testnet mirror | `strategy_lab/carry/fc3_testnet.py --broadcast` | Repeats the FC3 decision on testnet at about $1 per order. |
 | Funding comparison | dashboard panel, `funding_panel.py` | Read-only table of yearly funding rates on Injective and Hyperliquid, from collected data. Not a trading signal. |
+| Big-move alerts | `strategy_lab/discovery/move_alerts.py` | Telegram message when any top-1,000 coin moves 10% or more, up or down, in an hour. Information only. Needs a one-time `--setup`. |
 | FC2 trend (evaluator) | `strategy_lab/research/fc2_trend.py --update` | Once a day: 60-day trend on BTC and ETH, forward paper record. |
 
 The nightly Task Scheduler job (`strategy_lab/research/run_fc2_hidden.vbs`)
@@ -85,6 +86,8 @@ call live services, not automated tests.
   `keyring`. It is never written to a file in this repository.
 - `strategy_lab/testnet/secrets/TRADING_STOPPED` is the emergency stop: while
   that file exists, the testnet mirror sends nothing.
+- The Telegram bot token for big-move alerts is also stored in Windows
+  Credential Manager (`move_alerts.py --setup`), never in a file.
 - `app.py` reads `OPENAI_API_KEY` from the environment.
 
 ## More documentation
