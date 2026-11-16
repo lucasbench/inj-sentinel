@@ -52,3 +52,15 @@ def test_one_broken_panel_does_not_break_the_other(monkeypatch):
     out = sp.strategies_status()
     assert out["fc2"]["ok"] is False and "ZeroDivisionError" in out["fc2"]["message"]
     assert "fc3" in out
+
+
+def test_fc4_status_from_journal_and_never_creates_state(tmp_path):
+    fc3 = {"time": "2026-11-16T01:30:08+00:00", "equity": 502.54}
+    fc4 = {"time": "2026-11-16T01:30:09+00:00", "action": "rebalance: leverage 1.23x",
+           "equity": 502.41, "return_pct": 0.483, "leverage": 2.0}
+    (tmp_path / "fc3.jsonl").write_text(json.dumps(fc3) + "\n")
+    (tmp_path / "fc4.jsonl").write_text(json.dumps(fc4) + "\n")
+    d = sp.fc4_status(tmp_path / "fc4.jsonl", tmp_path / "fc3.jsonl")
+    assert d["ok"] and d["days"] == 1 and abs(d["vs_fc3"] + 0.13) < 1e-9
+    assert sp.fc4_status(tmp_path / "none.jsonl", tmp_path / "fc3.jsonl")["ok"] is False
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["fc3.jsonl", "fc4.jsonl"]

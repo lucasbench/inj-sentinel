@@ -1,4 +1,5 @@
-"""Dashboard panels for the active strategies (FC3 carry, FC2 trend).
+"""Dashboard panels for the active strategies (FC3 carry with its FC4 variant,
+FC2 trend).
 
 Read-only. It reads the FC3 bot's state and journal files and computes the FC2
 position from the research database. It places nothing, loads no keys and
@@ -98,9 +99,36 @@ def fc2_status(now=None):
     return data
 
 
+def fc4_status(journal_path=None, fc3_journal_path=None):
+    """FC4 (FC3 with rebalances never skipped for cost), from its journal only.
+
+    Reads the journal and never loads FC4's state: fc4_carry.load_state creates
+    the state file on first use, and a dashboard must not write anything."""
+    import fc3_carry as fc
+    import fc4_carry as f4
+
+    journal = _journal(journal_path or f4.JOURNAL_PATH)
+    if not journal:
+        return {"ok": False, "message": f"no runs yet (forward start {f4.FORWARD_START})"}
+    last = journal[-1]
+    fc3 = _journal(fc3_journal_path or fc.JOURNAL_PATH)
+    vs_fc3 = last["equity"] - fc3[-1]["equity"] if fc3 else None
+    return {
+        "ok": True,
+        "last_run": last["time"],
+        "action": last["action"],
+        "equity": last["equity"],
+        "return_pct": last["return_pct"],
+        "leverage": last["leverage"],
+        "days": len(journal),
+        "forward_start": f4.FORWARD_START,
+        "vs_fc3": vs_fc3,
+    }
+
+
 def strategies_status():
     out = {}
-    for name, fn in (("fc3", fc3_status), ("fc2", fc2_status)):
+    for name, fn in (("fc3", fc3_status), ("fc4", fc4_status), ("fc2", fc2_status)):
         try:
             out[name] = fn()
         except Exception as error:   # one broken panel must not break the page
@@ -120,6 +148,10 @@ PANEL_HTML = r"""
 <style>
     .strategy-note { margin-top: 14px; font-size: 12px; color: #8b949e; }
     .strategy-note b { color: #c9d1d9; }
+    .fc4-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid #303842;
+        font-size: 13px; color: #c9d1d9; }
+    .fc4-row .fc4-label { color: #8b949e; letter-spacing: 1px; font-size: 11px;
+        font-weight: bold; margin-right: 8px; }
     .retired-strategy { margin: 28px 0; border: 1px solid #303842; border-radius: 12px;
         background: #0d1117; padding: 14px 20px; }
     .retired-strategy > summary { cursor: pointer; color: #8b949e; font-size: 12px;
@@ -157,6 +189,7 @@ PANEL_HTML = r"""
             <div class="portfolio-metric-value" id="fc3-testnet">&mdash;</div></div>
     </div>
     <div class="strategy-note" id="fc3-note"></div>
+    <div class="fc4-row"><span class="fc4-label">FC4 VARIANT</span><span id="fc4-text">&mdash;</span></div>
 </div>
 
 <div class="portfolio-panel" id="fc2-panel">
@@ -227,6 +260,18 @@ PANEL_HTML = r"""
         $("fc3-note").innerHTML = note;
     }
 
+    function renderFc4(d) {
+        const label = "Same as FC3, but rebalances are never skipped for cost. ";
+        if (!d.ok) { $("fc4-text").textContent = label + d.message + "."; return; }
+        let text = label + "Equity <b>$" + d.equity.toFixed(2) + " (" +
+            (d.return_pct >= 0 ? "+" : "") + d.return_pct.toFixed(2) + "%)</b>, day " + d.days +
+            ", last run " + esc(d.last_run.slice(0, 10)) + " (" + esc(d.action) + "), leverage " +
+            esc(d.leverage) + "x.";
+        if (d.vs_fc3 !== null) text += " " + (Math.abs(d.vs_fc3) < 0.005 ? "Level with FC3."
+            : "$" + Math.abs(d.vs_fc3).toFixed(2) + (d.vs_fc3 > 0 ? " ahead of" : " behind") + " FC3.");
+        $("fc4-text").innerHTML = text;
+    }
+
     function renderFc2(d) {
         if (!d.ok) { pill($("fc2-status"), "NO DATA", false);
             $("fc2-note").textContent = d.message; return; }
@@ -243,7 +288,7 @@ PANEL_HTML = r"""
     async function refresh() {
         try {
             const d = await (await fetch("/api/strategies")).json();
-            renderFc3(d.fc3); renderFc2(d.fc2);
+            renderFc3(d.fc3); renderFc4(d.fc4); renderFc2(d.fc2);
         } catch (e) { pill($("fc3-status"), "OFFLINE", false); pill($("fc2-status"), "OFFLINE", false); }
     }
     refresh();
