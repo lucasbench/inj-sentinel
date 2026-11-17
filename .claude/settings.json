@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git add -A:*)",
+      "Bash(git add .:*)",
+      "Bash(git add --all:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git clean:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(rm sentinel_history.db:*)",
+      "Bash(rm -f sentinel_history.db:*)",
+      "PowerShell(git add -A:*)",
+      "PowerShell(git add .:*)",
+      "PowerShell(git reset --hard:*)",
+      "PowerShell(git clean:*)",
+      "PowerShell(git push --force:*)",
+      "Edit(sentinel_history.db)",
+      "Write(sentinel_history.db)",
+      "Read(strategy_lab/testnet/secrets/**)",
+      "Read(.env)",
+      "Read(.env.*)"
+    ]
+  }
+}
