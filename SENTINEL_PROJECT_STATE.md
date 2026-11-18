@@ -435,3 +435,24 @@ testnet mirror, and retired the alert strategy (2026-11-12). See
   direction. Token and chat id in Windows Credential Manager. Alerts only.
   Runner `run_move_alerts_hidden.vbs`; the scheduled task has to be
   created on the machine (not done from the repository).
+
+## Progress update - 2026-11-18: US-legal carry research (EXP009)
+
+- The user is in the US. Hyperliquid's terms restrict US persons, and
+  Helix (Injective's main front end) restricts US persons from perps. FC3
+  stage 3 (a real Injective perp short) and a Hyperliquid cross-venue carry
+  are therefore treated as blocked; FC3/FC4 paper runs and the testnet
+  mirror continue unchanged.
+- EXP009 (`strategy_lab/research/EXP009_us_carry.md`): CFTC-regulated US
+  perps. Coinbase US publishes no funding history and pays ~0 now. Kraken
+  US perps (listed on Bitnomial) pay shorts a nearly fixed 0.01% per 8h,
+  ~11% a year, on BTC, ETH, SOL and XRP since 2026-05.
+- New read-only collectors: `strategy_lab/collectors/bitnomial_funding.py`
+  (venue `BITNOMIAL` in `market_history.db`) and
+  `strategy_lab/carry/us_carry_sampler.py` (table `us_carry_books`; Kraken
+  spot + Bitnomial perp books at $300 and $5,000). Hourly launcher
+  `strategy_lab/carry/run_us_carry_sample_hidden.vbs`, log
+  `logs/us_carry.log`. First samples: books cost 0.01-0.06% per side;
+  assumed fees (0.40% spot taker) dominate, ~0.8% a round trip.
+- No candidate yet. If costs hold over ~2 weeks, a frozen FC5 spec would
+  come next; real money only with the user's explicit approval.

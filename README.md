@@ -21,6 +21,7 @@ money with real orders.
 | Funding comparison | dashboard panel, `funding_panel.py` | Read-only table of yearly funding rates on Injective and Hyperliquid, from collected data. Not a trading signal. |
 | Big-move alerts | `strategy_lab/discovery/move_alerts.py` | Telegram message when any top-1,000 coin moves 10% or more, up or down, in an hour. Information only. Needs a one-time `--setup`. |
 | FC2 trend (evaluator) | `strategy_lab/research/fc2_trend.py --update` | Once a day: 60-day trend on BTC and ETH, forward paper record. |
+| US carry research (EXP009) | `strategy_lab/collectors/bitnomial_funding.py`, `strategy_lab/carry/us_carry_sampler.py --sample` | Hourly: Kraken US perp (Bitnomial) funding and Kraken spot / perp book costs into the research DB. Public data only, no account. `--report` prints the summary. |
 
 The nightly Task Scheduler job (`strategy_lab/research/run_fc2_hidden.vbs`)
 runs FC2, the Injective and Hyperliquid funding collectors, FC3 and the
